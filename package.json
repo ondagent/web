@@ -1,5 +1,5 @@
 {
-  "name": "web",
+  "name": "onda-web",
   "version": "0.13.1",
   "private": true,
   "type": "module",
@@ -7,7 +7,9 @@
     "dev": "vite --port 5173",
     "build": "vite build",
     "preview": "vite preview --port 5173",
-    "test": "node --test test/*.test.ts"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --test test/*.test.ts",
+    "check:contract": "node scripts/check-api-contract.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
@@ -27,5 +29,13 @@
     "@solana/web3.js": "1.98.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "packageManager": "pnpm@12.11.2",
+  "onda": {
+    "apiVersion": "0.13.1",
+    "contract": "https://raw.githubusercontent.com/ondagent/api/v0.13.1/docs/contract/api-contract.json"
   }
 }

@@ -6,7 +6,7 @@ Panel **Wallet Onda (prueba devnet)**, apagado por defecto. Se activa con `VITE_
 Login por email (Privy) → wallet embebida Solana → lectura de saldo devnet → transferencia de prueba que **exige una confirmación explícita en pantalla** antes de llamar a `useSignTransaction` → recibo solo cuando la transacción queda `finalized` (`meta.err = null`). El envío lo hace el browser al RPC; si queda incierto no se reenvía.
 
 ## Integración
-Onda es Vite sin React. El panel es una isla React cargada con `import()` solo si el flag está activo: con el flag apagado el bundle principal no cambia (el chunk ni se emite). Código en `apps/web/src/privy/`.
+Onda es Vite sin React. El panel es una isla React cargada con `import()` solo si el flag está activo: con el flag apagado el bundle principal no cambia (el chunk ni se emite). Código en `src/privy/`.
 
 ## Gate de firma: hallazgos
 - **No existe un modo de firma silenciosa que Onda no controle, pero sí uno que Onda puede prender por error**: `showWalletUIs: false` (config global de `PrivyProvider` y opción por llamada de `uiOptions`) hace que `signTransaction` firme sin modal de Privy (tipos del SDK 3.52.1: "If the `config.embeddedWallets.showWalletUIs` property is set to false, the signature will..."). El PoC lo fija en `true` en ambos niveles y un test estático falla si aparece `showWalletUIs: false`. El default real depende también de la config del dashboard de Privy, que no pudimos ver sin cuenta: por eso se fuerza del lado del código.
@@ -22,7 +22,7 @@ Onda es Vite sin React. El panel es una isla React cargada con `import()` solo s
 
 ## Cómo probarlo (Dino)
 ```
-cd apps/web && cp .env.example .env.local   # poner VITE_PRIVY_ENABLED=true
+cp .env.example .env.local   # poner VITE_PRIVY_ENABLED=true
 pnpm dev                                    # localhost:5173
 ```
 Ingresar a Onda, usar el panel, entrar con el email, fondear la dirección en devnet y transferir 0,001 SOL.

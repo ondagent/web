@@ -1,6 +1,6 @@
 # Desarrollo local de la web contra la API pública
 
-Guía para trabajar en la UI (`apps/web`) desde tu máquina contra la API que ya está desplegada, sin backend local. Probada de punta a punta desde un clon limpio: registro, login, wallet paper, chat, recarga y stream SSE funcionan, y la cookie de sesión sobrevive al proxy.
+Guía para trabajar en la UI desde tu máquina contra la API que ya está desplegada, sin backend local. Esta guía vive en `ondagent/web`; la API está en [`ondagent/api`](https://github.com/ondagent/api). Probada de punta a punta desde un clon limpio (en el monorepo original, antes del split; los pasos de abajo se repitieron desde un clon limpio de `ondagent/web`): registro, login, wallet paper, chat, recarga y stream SSE funcionan, y la cookie de sesión sobrevive al proxy.
 
 ## Qué necesitás
 
@@ -8,8 +8,8 @@ Guía para trabajar en la UI (`apps/web`) desde tu máquina contra la API que ya
 - Git y un navegador moderno. Nada más: la API pública no pide claves ni variables de entorno.
 
 ```bash
-git clone https://github.com/meschinidino/agent-trading
-cd agent-trading
+git clone https://github.com/ondagent/web
+cd web
 corepack enable
 pnpm install
 ```
@@ -17,12 +17,12 @@ pnpm install
 ## El camino corto: proxy de Vite hacia la API pública
 
 ```bash
-pnpm --filter web dev
+pnpm dev
 ```
 
 Abrí http://localhost:5173. Eso es todo.
 
-La web no tiene `VITE_API_URL`, así que llama a rutas relativas (`/api/v1/...`) y las resuelve contra el mismo origen: el servidor de Vite. `apps/web/vite.config.ts` reenvía esas rutas a la API pública, que por defecto es `https://onda.wonderfulsky-b50ff12c.eastus.azurecontainerapps.io`.
+La web no tiene `VITE_API_URL`, así que llama a rutas relativas (`/api/v1/...`) y las resuelve contra el mismo origen: el servidor de Vite. `vite.config.ts` reenvía esas rutas a la API pública, que por defecto es `https://onda.wonderfulsky-b50ff12c.eastus.azurecontainerapps.io`.
 
 Rutas que se reenvían, y por qué cada una:
 
@@ -36,7 +36,7 @@ Rutas que se reenvían, y por qué cada una:
 Para apuntar a otra instancia —una revisión de staging, o el backend local del camino largo— no edites el archivo:
 
 ```bash
-ONDA_API_TARGET=http://127.0.0.1:3001 pnpm --filter web dev
+ONDA_API_TARGET=http://127.0.0.1:3001 pnpm dev
 ```
 
 ### Por qué proxy y no CORS
@@ -59,7 +59,7 @@ No hubo que cambiar nada: ni `cookieDomainRewrite`, ni HTTPS local, ni flags. Si
 
 ## Qué se probó
 
-Clon limpio de la rama, `pnpm install`, `pnpm --filter web dev`, Chromium headless, locale es-AR, contra la API pública:
+Clon limpio de la rama, `pnpm install`, `pnpm dev`, Chromium headless, locale es-AR, contra la API pública:
 
 - `POST /api/v1/auth/register` → `201`, `POST /api/v1/auth/login` → `200`, cookie de sesión guardada para `localhost` con los atributos de la tabla de arriba.
 - `POST /api/v1/wallets` y `POST /api/v1/wallets/{id}/deposit` → `200`; el portfolio muestra US$ 100 paper.
@@ -83,10 +83,11 @@ Un detalle que vas a ver: si hacés ráfagas de requests en paralelo, algunos `G
 
 ## El camino largo: backend Go local, sin depender de la red
 
-Si querés tocar también el backend, o correr con el plan paper prendido y tu propia base, levantá la API localmente en modo paper, desde la raíz del repo:
+Si querés tocar también el backend, o correr con el plan paper prendido y tu propia base, levantá la API localmente en modo paper. Clonás el repo de la API aparte (la versión de API que esta web apunta está en `onda.apiVersion` de `package.json`; usá el tag `v<esa versión>` para que coincidan):
 
 ```bash
-cd backend-go
+git clone --branch v0.13.1 https://github.com/ondagent/api
+cd api/backend-go
 PORT=3001 \
 DATABASE_PATH=./data/app.sqlite \
 PAPER_PLAN_ENABLED=true \
@@ -101,7 +102,7 @@ go run ./cmd/onda-api
 En otra terminal:
 
 ```bash
-ONDA_API_TARGET=http://127.0.0.1:3001 pnpm --filter web dev
+ONDA_API_TARGET=http://127.0.0.1:3001 pnpm dev   # desde el clon de ondagent/web
 ```
 
 Notas que ahorran tiempo:
@@ -127,4 +128,4 @@ Notas que ahorran tiempo:
 
 ## Lo que no cambia
 
-Nada de esto toca producción ni el código del servidor: el único cambio es `apps/web/vite.config.ts`, que solo se usa en desarrollo (`pnpm build` no lo mira). No agregues headers CORS a la API, no toques la configuración del Container App y no commitees secretos ni credenciales de prueba.
+Nada de esto toca producción ni el código del servidor: el único archivo involucrado es `vite.config.ts`, que solo se usa en desarrollo (`pnpm build` no lo mira). No agregues headers CORS a la API, no toques la configuración del Container App y no commitees secretos ni credenciales de prueba.
