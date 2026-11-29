@@ -1,5 +1,6 @@
 import { S, LANG, IS_EN, LOCALE, setLang, orderText, localizeServerReply, localizeServerMessage } from "./i18n";
 import { mountWalletPanel } from "./wallet-panel";
+import { mountPrivyIfEnabled } from "./privy";
 const API = import.meta.env.VITE_API_URL ?? "";
 document.documentElement.lang = IS_EN ? "en" : "es";
 if (IS_EN) document.title = "Onda — Your investing agent";
@@ -10,6 +11,7 @@ document.querySelectorAll<HTMLElement>("[data-i18n-aria]").forEach((el) => { con
 const $ = (id: string) => document.getElementById(id)!;
 const on = (id: string, ev: string, fn: (e: Event) => void) => $(id).addEventListener(ev, fn);
 const connectedWallet = mountWalletPanel(API);
+const privyWallet = mountPrivyIfEnabled($("connectedWallet"));
 let csrf = "";
 let portfolio: any = null;
 let pricesTimer: any = null;
@@ -698,6 +700,7 @@ function showApp(email: string) {
   $("logout").classList.remove("hidden");
   $("authPanel").classList.add("hidden");
   connectedWallet.show();
+  privyWallet.show();
   refresh().then(() => greetEmpty());
   loadMcpTokens();
   openDeepLinkConfirmation();
