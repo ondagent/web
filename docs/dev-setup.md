@@ -1,6 +1,6 @@
 # Desarrollo local de la web contra la API pública
 
-Guía para trabajar en la UI desde tu máquina contra la API que ya está desplegada, sin backend local. Esta guía vive en `ondagent/web`; la API está en [`ondagent/api`](https://github.com/ondagent/api). Probada de punta a punta desde un clon limpio (en el monorepo original, antes del split; los pasos de abajo se repitieron desde un clon limpio de `ondagent/web`): registro, login, wallet paper, chat, recarga y stream SSE funcionan, y la cookie de sesión sobrevive al proxy.
+Guía para trabajar en la UI desde tu máquina contra la API que ya está desplegada, sin backend local. Esta guía vive en `ondagent/web`; la API está en [`ondagent/api`](https://github.com/ondagent/api). Probada de punta a punta desde un clon limpio (en el monorepo original, antes del split; tras el split se reverificó desde un clon limpio de `ondagent/web` solo el arranque, el proxy hacia una API Go local (`/health`, `/api/v1/assets`) y la UI, no el recorrido completo de registro y compra): registro, login, wallet paper, chat, recarga y stream SSE funcionan, y la cookie de sesión sobrevive al proxy.
 
 ## Qué necesitás
 
