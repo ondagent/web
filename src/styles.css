@@ -406,6 +406,18 @@ button.posrow:hover{background:var(--panel)}
 .plan-badge{display:inline-block;margin-left:8px;padding:1px 7px;border-radius:999px;background:rgba(168,194,86,.14);color:var(--lime);font-size:11px}
 .plan-visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .plan-check{color:var(--muted);border-left:2px solid var(--lime);padding:4px 10px;margin:4px 16px 8px}
+.plan-schedule-body{margin-top:10px}
+.plan-offer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);font-size:12.5px}
+.plan-offer:last-of-type{border-bottom:0}
+.plan-offer p{font-size:11.5px}
+.plan-offer-action{display:flex;align-items:center;gap:10px}
+.plan-status{border:1px solid var(--line2);border-radius:999px;padding:2px 9px;font-size:11.5px;color:var(--muted);white-space:nowrap}
+.plan-status.due{border-color:rgba(227,179,65,.5);color:var(--amber)}
+.plan-status.covered{border-color:rgba(63,206,143,.45);color:var(--green)}
+.plan-status.unverified{border-color:rgba(227,179,65,.35);color:var(--amber)}
+.plan-prepare{padding:8px 14px;font-size:12.5px}
+.plan-drift{color:var(--amber)}
+@media(max-width:860px){.plan-offer{flex-wrap:wrap}}
 @media(max-width:860px){
   .planpage-inner{padding:20px 16px 48px;gap:18px}
   .planpage-head h1{font-size:26px}

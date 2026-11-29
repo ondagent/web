@@ -15,22 +15,25 @@ const MONTH = {
 };
 const flush = () => new Promise(resolve => setTimeout(resolve, 0));
 
-function mount(opts: { plan?: any; history?: any[]; month?: any; post?: (body: any) => Promise<any>; en?: boolean } = {}) {
+function mount(opts: { plan?: any; history?: any[]; month?: any; post?: (body: any) => Promise<any>; en?: boolean; offers?: any[]; prepare?: (path: string) => Promise<any> } = {}) {
   const dom = new JSDOM(SHELL);
   const app = dom.window.document.querySelector(".app")!;
   const calls: { method: string; path: string; body?: any }[] = [];
   const api = async (method: string, path: string, body?: unknown) => {
     calls.push({ method, path, body });
+    if (path.startsWith("/api/v1/paper-plan/offers/") && method === "POST") return opts.prepare ? opts.prepare(path) : { confirmationId: "c-1", signingPath: "/confirm/c-1" };
     if (method === "POST") return opts.post ? opts.post(body) : { mode: "paper", plan: PLAN };
     if (path === "/api/v1/paper-plan/month?month=2026-11") return opts.month ?? MONTH;
     if (path === "/api/v1/paper-plan/month?month=2026-12") throw Object.assign(new Error("server said"), { code: "PLAN_MONTH_INVALID" });
     if (path === "/api/v1/paper-plan/month?month=2026-10") throw Object.assign(new Error("No se pudo verificar tu plan paper."), { code: "PLAN_DATA_UNAVAILABLE" });
     if (path === "/api/v1/paper-plan/revisions") return { mode: "paper", items: opts.history ?? HISTORY };
+    if (path === "/api/v1/paper-plan/offers") return { mode: "paper", items: opts.offers ?? [] };
     if (path === "/api/v1/paper-plan") return { mode: "paper", plan: opts.plan === undefined ? PLAN : opts.plan, assets: ["SPYx", "AAPLx", "NVDAx"] };
     throw new Error("unexpected " + method + " " + path);
   };
-  const mounted = mountPlanPage(app, 1, api, opts.en ?? true, opts.en === false ? "es-AR" : "en-US");
-  return { dom, app, calls, mounted, q: (sel: string) => app.querySelector(sel) as HTMLElement };
+  const visited: string[] = [];
+  const mounted = mountPlanPage(app, 1, api, opts.en ?? true, opts.en === false ? "es-AR" : "en-US", { navigate: (path: string) => visited.push(path) });
+  return { dom, app, calls, mounted, visited, q: (sel: string) => app.querySelector(sel) as HTMLElement };
 }
 
 test("a backend without the capability or an unknown version mounts nothing", () => {
@@ -171,4 +174,59 @@ test("plan verdicts stay localized and keep projected weight distinct from the c
   assert.match(planErrorText(error, true, "en-US"), /would reach 18\.19% \(cap 18\.18%\)/);
   assert.match(planErrorText(Object.assign(new Error("x"), { code: "PLAN_DATA_UNAVAILABLE" }), true, "en-US"), /No trade was authorized/);
   assert.equal(planErrorText(new Error("boom"), true, "en-US", "generic"), "generic");
+});
+
+test("scheduled contributions show their status and only a due one offers to prepare", async () => {
+  const now = new Date().toISOString().slice(0, 7);
+  const offers = [
+    { id: "o-1", period: now, dueDate: "2026-11-20", amountUsd: "10.00", boughtUsd: "0.000000", shortfallUsd: "10.000000", status: "due" },
+    { id: "o-2", period: "2026-10", dueDate: "2026-10-20", amountUsd: "10.00", boughtUsd: "10.000000", shortfallUsd: "0.000000", status: "covered" },
+    { id: "o-3", period: "2026-09", dueDate: "2026-09-20", amountUsd: "10.00", boughtUsd: "0.000000", shortfallUsd: "10.000000", status: "upcoming" },
+  ];
+  const { q, calls, visited, dom } = mount({ offers });
+  await flush();
+  await flush();
+  const rows = [...q(".plan-schedule-body").querySelectorAll(".plan-offer")];
+  assert.equal(rows.length, 3);
+  assert.match(rows[0].textContent!, /Due/);
+  assert.match(rows[1].textContent!, /Covered/);
+  assert.match(rows[2].textContent!, /Scheduled/);
+  const buttons = [...q(".plan-schedule-body").querySelectorAll("button.plan-prepare")] as HTMLButtonElement[];
+  assert.equal(buttons.length, 1);
+  buttons[0].click();
+  await flush();
+  const prepare = calls.filter(c => c.method === "POST" && c.path.includes("/offers/"));
+  assert.equal(prepare.length, 1);
+  assert.equal(prepare[0].path, "/api/v1/paper-plan/offers/o-1/prepare");
+  assert.deepEqual(visited, ["/confirm/c-1"]);
+  dom.window.close();
+});
+
+test("a due contribution explains a closed gate instead of pretending it prepared", async () => {
+  const now = new Date().toISOString().slice(0, 7);
+  const { q, dom } = mount({
+    offers: [{ id: "o-1", period: now, dueDate: "2026-11-20", amountUsd: "10.00", boughtUsd: "0.000000", shortfallUsd: "10.000000", status: "due" }],
+    prepare: async () => { throw Object.assign(new Error("blocked"), { code: "PLAN_DATA_UNAVAILABLE" }); },
+  });
+  await flush();
+  await flush();
+  (q("button.plan-prepare") as HTMLButtonElement).click();
+  await flush();
+  const text = q(".plan-schedule").textContent!;
+  assert.match(text, /No trade was authorized/);
+  assert.equal((q("button.plan-prepare") as HTMLButtonElement).disabled, false);
+  dom.window.close();
+});
+
+test("the contribution day travels with the plan save", async () => {
+  const { q, calls, dom } = mount();
+  await flush();
+  await flush();
+  (q("[name=monthlyUsd]") as HTMLInputElement).value = "10";
+  (q("[name=contributionDay]") as HTMLInputElement).value = "20";
+  q(".plan-form").dispatchEvent(new dom.window.Event("submit", { cancelable: true }));
+  await flush();
+  const body = calls.filter(c => c.method === "POST")[0].body;
+  assert.equal(body.contributionDay, 20);
+  dom.window.close();
 });

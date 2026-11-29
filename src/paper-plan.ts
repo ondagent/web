@@ -1,10 +1,11 @@
 type Api = (method: string, path: string, body?: unknown) => Promise<any>;
 type Cap = { symbol: string; bps: number };
-type Plan = { revision: number; effectiveAt: string; targetSymbol: string; monthlyUsd: string; cap: Cap | null };
+type Plan = { revision: number; effectiveAt: string; targetSymbol: string; monthlyUsd: string; cap: Cap | null; contributionDay?: number | null };
+type Offer = { id: string; period: string; dueDate: string; amountUsd: string; boughtUsd: string; shortfallUsd: string; status: "due" | "covered" | "upcoming" | "unverified" };
 type Month = {
   month: string; closed: boolean; buyUsd: string; sellUsd: string;
   reconciledFills: number; unreconciledFills: number;
-  revisions: { plan: Plan; targetBuyUsd: string; targetReached: boolean | null }[];
+  revisions: { plan: Plan; targetBuyUsd: string; targetReached: boolean | null; shortfallUsd: string | null }[];
   fees: { knownLamports: string | null; totalLamports: string | null; fillsWithKnownFee: number; fillsWithoutKnownFee: number };
 };
 type Check = { reason: string; symbol: string; projectedBps: number; capBps: number };
@@ -32,6 +33,11 @@ const copy = (en: boolean) => en ? {
   targetHeading: "Contribution target", matched: "Spent on this target", targetMet: "Target reached", below: "Below target", unverifiable: "Not verifiable",
   historyHelp: "Edits take effect immediately. Each version counts the buys made while it applied; targets are not prorated or added together.",
   historyTitle: "Revision history", historyEmpty: "No revisions yet.",
+  scheduleTitle: "Scheduled contributions", scheduleHelp: "A contribution day only records an expectation. Nothing is quoted or bought on its own: a due contribution becomes a proposal when you prepare it here, with the same cap and the same signature.",
+  contributionDay: "Contribution day (1–28)", dayOff: "No scheduled contributions",
+  noOffers: "No contribution is due yet.", statusDue: "Due", statusCovered: "Covered", statusUpcoming: "Scheduled", statusUnverified: "Not verifiable",
+  prepare: "Prepare contribution", preparing: "Preparing…", dueOn: "due", planned: "planned",
+  missingAmount: (value: string) => value + " short of the monthly target",
   colWhen: "Effective from (UTC)", colAmount: "Monthly target", colCap: "Concentration cap", currentBadge: "current",
   loading: "Loading…", retry: "Reload", loadError: "Couldn’t load your paper plan. Try again.",
   unknownError: "Something went wrong. Try again.",
@@ -68,6 +74,11 @@ const copy = (en: boolean) => en ? {
   targetHeading: "Objetivo de aporte", matched: "Gastado en este objetivo", targetMet: "Objetivo alcanzado", below: "Por debajo del objetivo", unverifiable: "No verificable",
   historyHelp: "Los cambios rigen al instante. Cada versión cuenta las compras de su vigencia; los objetivos no se prorratean ni se suman.",
   historyTitle: "Historial de revisiones", historyEmpty: "Todavía no hay revisiones.",
+  scheduleTitle: "Aportes programados", scheduleHelp: "El día de aporte solo registra una expectativa. Nada se cotiza ni se compra solo: un aporte vencido se convierte en propuesta cuando lo preparás acá, con el mismo tope y la misma firma.",
+  contributionDay: "Día del aporte (1–28)", dayOff: "Sin aportes programados",
+  noOffers: "Todavía no hay un aporte pendiente.", statusDue: "Pendiente", statusCovered: "Cubierto", statusUpcoming: "Programado", statusUnverified: "No verificable",
+  prepare: "Preparar aporte", preparing: "Preparando…", dueOn: "vence", planned: "planificado",
+  missingAmount: (value: string) => "Faltan " + value + " para el objetivo del mes",
   colWhen: "Vigente desde (UTC)", colAmount: "Objetivo mensual", colCap: "Tope de concentración", currentBadge: "actual",
   loading: "Cargando…", retry: "Recargar", loadError: "No pudimos cargar tu plan paper. Probá de nuevo.",
   unknownError: "Algo falló. Probá de nuevo.",
@@ -107,8 +118,9 @@ export function planErrorText(e: ApiError, en: boolean, locale: string, fallback
   if (e.code && Object.hasOwn(errors, e.code)) return errors[e.code];
   return fallback ?? e.message;
 }
-export function mountPlanPage(app: HTMLElement, version: unknown, api: Api, en: boolean, locale: string): boolean {
+export function mountPlanPage(app: HTMLElement, version: unknown, api: Api, en: boolean, locale: string, options?: { navigate?: (path: string) => void }): boolean {
   if (version !== 1) return false;
+  const navigate = options?.navigate ?? ((path: string) => location.assign(path));
   const s = copy(en);
   const doc = app.ownerDocument;
   const h = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = "") => {
@@ -173,6 +185,13 @@ export function mountPlanPage(app: HTMLElement, version: unknown, api: Api, en: 
   target.name = "targetSymbol";
   const capAsset = field(s.capAsset, h("select")) as HTMLSelectElement;
   capAsset.name = "capSymbol";
+  const dayField = field(s.contributionDay, h("input")) as HTMLInputElement;
+  dayField.name = "contributionDay";
+  dayField.type = "number";
+  dayField.min = "0";
+  dayField.max = "28";
+  dayField.step = "1";
+  dayField.placeholder = s.dayOff;
   const capPct = field(s.capPct, h("input")) as HTMLInputElement;
   capPct.name = "capPercent";
   capPct.type = "text";
@@ -207,6 +226,14 @@ export function mountPlanPage(app: HTMLElement, version: unknown, api: Api, en: 
   const reportBody = h("div", "plan-report-body");
   reportCard.append(reportHead, reportBody);
 
+  const scheduleCard = h("section", "planpage-card plan-schedule");
+  scheduleCard.append(h("h2", "", s.scheduleTitle), h("p", "plan-help", s.scheduleHelp));
+  const scheduleBody = h("div", "plan-schedule-body");
+  const scheduleMsg = h("p", "plan-caution");
+  scheduleMsg.setAttribute("role", "status");
+  scheduleMsg.setAttribute("aria-live", "polite");
+  scheduleCard.append(scheduleBody, scheduleMsg);
+
   const historyCard = h("section", "planpage-card plan-history");
   historyCard.append(h("h2", "", s.historyTitle));
   const historyBody = h("div", "plan-history-body");
@@ -214,7 +241,7 @@ export function mountPlanPage(app: HTMLElement, version: unknown, api: Api, en: 
 
   const grid = h("div", "planpage-grid");
   grid.append(form, reportCard);
-  inner.append(back, head, hero, grid, historyCard);
+  inner.append(back, head, hero, grid, scheduleCard, historyCard);
   page.append(inner);
   app.append(page);
 
@@ -250,6 +277,47 @@ export function mountPlanPage(app: HTMLElement, version: unknown, api: Api, en: 
       h("p", "v2 num", current.cap ? current.cap.symbol + " · " + pct(current.cap.bps, locale) + "%" : s.summaryNoCap));
     side.append(h("p", "t", s.effective + " " + when(current.effectiveAt) + (ordinal ? " · " + s.revisionLabel + " " + ordinal : "")));
     hero.append(line, side);
+  }
+
+  function renderSchedule(items: Offer[]) {
+    scheduleBody.replaceChildren();
+    scheduleMsg.textContent = "";
+    if (!items.length) {
+      scheduleBody.append(h("p", "plan-note", s.noOffers));
+      return;
+    }
+    const labels: Record<Offer["status"], string> = {
+      due: s.statusDue, covered: s.statusCovered, upcoming: s.statusUpcoming, unverified: s.statusUnverified,
+    };
+    for (const item of items) {
+      const row = h("div", "plan-offer");
+      const left = h("div");
+      left.append(h("strong", "", item.period + " · " + money(item.amountUsd)),
+        h("p", "mut", s.dueOn + " " + item.dueDate + " · " + s.statusCovered.toLowerCase() + " " + moneyTrimmed(item.boughtUsd) + " / " + money(item.amountUsd)));
+      const right = h("div", "plan-offer-action");
+      right.append(h("span", "plan-status " + item.status, labels[item.status]));
+      if (item.status === "due") {
+        const button = h("button", "btn-light plan-prepare", s.prepare) as HTMLButtonElement;
+        button.type = "button";
+        button.addEventListener("click", async () => {
+          if (button.disabled) return;
+          button.disabled = true;
+          button.textContent = s.preparing;
+          try {
+            const prepared = await api("POST", "/api/v1/paper-plan/offers/" + encodeURIComponent(item.id) + "/prepare", {});
+            navigate(prepared.signingPath);
+          } catch (err) {
+            button.disabled = false;
+            button.textContent = s.prepare;
+            scheduleMsg.textContent = errorText(err);
+          }
+        });
+        right.append(button);
+      }
+      row.append(left, right);
+      scheduleBody.append(row);
+    }
+    scheduleBody.append(h("p", "plan-note", s.scheduleHelp));
   }
 
   function renderHistory(items: Plan[]) {
@@ -317,6 +385,7 @@ export function mountPlanPage(app: HTMLElement, version: unknown, api: Api, en: 
       value.append(h("span", "mut", s.matched),
         h("strong", "num", moneyTrimmed(rev.targetBuyUsd) + " / " + money(rev.plan.monthlyUsd)),
         h("span", rev.targetReached === true ? "up" : "mut", state));
+      if (rev.shortfallUsd && rev.shortfallUsd !== "0.000000") value.append(h("span", "plan-drift", s.missingAmount(moneyTrimmed(rev.shortfallUsd))));
       line.append(desc, value);
       targets.append(line);
     }
@@ -336,6 +405,7 @@ export function mountPlanPage(app: HTMLElement, version: unknown, api: Api, en: 
     if (current) target.value = current.targetSymbol;
     capAsset.value = current && current.cap ? current.cap.symbol : "";
     capPct.value = current && current.cap ? String(current.cap.bps / 100).replace(".", en ? "." : ",") : "";
+    dayField.value = current && current.contributionDay ? String(current.contributionDay) : "";
     updateCap();
     renderHero();
   }
@@ -359,12 +429,14 @@ export function mountPlanPage(app: HTMLElement, version: unknown, api: Api, en: 
     }
     historyBody.replaceChildren(h("p", "mut", s.loading));
     try {
-      const [config, history] = await Promise.all([
+      const [config, history, offers] = await Promise.all([
         api("GET", "/api/v1/paper-plan"),
         api("GET", "/api/v1/paper-plan/revisions"),
+        api("GET", "/api/v1/paper-plan/offers"),
       ]);
       fillForm(config);
       renderHistory((history.items || []) as Plan[]);
+      renderSchedule((offers.items || []) as Offer[]);
     } catch (err) {
       historyBody.replaceChildren(h("p", "plan-caution", errorText(err)));
       return;
@@ -406,6 +478,7 @@ export function mountPlanPage(app: HTMLElement, version: unknown, api: Api, en: 
     try {
       await api("POST", "/api/v1/paper-plan", {
         expectedRevision: current ? current.revision : 0,
+        contributionDay: dayField.value ? Number(dayField.value) : 0,
         monthlyUsd: value,
         targetSymbol: target.value,
         cap: capAsset.value ? { symbol: capAsset.value, bps: Math.round(Number(percent) * 100) } : null,
