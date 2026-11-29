@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="es">
+<!-- Display language: es-AR default, English seed via ?lang=en / localStorage (src/i18n.ts). Static strings below carry data-i18n keys resolved at boot in main.ts. -->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Onda — Tu agente inversor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/src/styles.css">
+</head>
+<body>
+<div class="app" id="appShell">
+  <header class="topstrip">
+    <div class="brand"><span class="dot"></span>Onda <span class="mut" style="font-weight:400" data-i18n="tagline">· Tu agente inversor</span></div>
+    <nav class="tickers" id="ticker" data-i18n-aria="tickerAria" aria-label="Precios en vivo de Jupiter"></nav>
+    <div class="mktstate"><span class="mdot" id="liveDot"></span><span id="liveState" data-i18n="livePrices">Precios en vivo · Jupiter</span></div>
+    <span class="paper" title="Ejecución simulada sobre un ledger demo. Los precios son reales, de Jupiter."><span data-i18n="paperBadge">Paper · sin plata real</span></span>
+    <div class="account"><button id="langBtn" class="linklike" type="button" aria-label="Language / Idioma">EN</button><button id="tourBtn" class="linklike hidden" type="button"></button><span id="who"></span><button id="logout" class="linklike hidden" data-i18n="logout">Salir</button></div>
+  </header>
+
+  <div id="demoBanner" class="demo-banner hidden" role="status"><b class="demo-tag" id="demoTag"></b><span id="demoBody"></span><button id="demoLeave" class="linklike" type="button"></button></div>
+
+  <div class="main">
+    <section class="thread" aria-label="Conversación con el agente">
+      <div class="thread-inner">
+        <div id="authPanel" class="authcard">
+          <div class="auth-title" data-i18n="authTitle">Entrá para empezar</div>
+          <p class="mut" data-i18n="authBody">Creá tu cuenta demo. No hay fondos reales ni claves: es un ledger paper con precios de verdad, de Jupiter en vivo.</p>
+          <div class="auth-form">
+            <span class="field"><label for="email" data-i18n="email">Email</label><input id="email" type="email" autocomplete="email" placeholder="tu@email.com"></span>
+            <span class="field"><label for="pass" data-i18n="password">Contraseña</label><input id="pass" type="password" autocomplete="current-password" placeholder="Mínimo 8 caracteres" data-i18n-ph="passPh"></span>
+          </div>
+          <div class="auth-actions">
+            <button id="login" class="btn-light" data-i18n="login">Entrar</button>
+            <button id="reg" class="btn-ghost" data-i18n="register">Crear cuenta</button>
+          </div>
+          <div id="demoBox" class="demo-box hidden"><button id="demoStart" class="btn-lime" type="button"></button><p class="rail-note" id="demoHint"></p></div>
+          <p id="authMsg" class="form-msg" role="status"></p>
+        </div>
+
+        <div class="msgs" id="chat" aria-live="polite"></div>
+        <div id="card"></div>
+
+        <div class="composer" id="appComposer">
+          <div id="chips" class="chips hidden" role="group"></div>
+          <div class="quick" data-i18n-aria="quickAmounts" aria-label="Montos rápidos">
+            <button type="button" data-amt="5">US$ 5</button>
+            <button type="button" data-amt="10">US$ 10</button>
+            <button type="button" data-amt="25">US$ 25</button>
+          </div>
+          <div class="inrow">
+            <textarea id="msg" rows="1" placeholder="Pedile algo a tu agente…" data-i18n-ph="composerPh" autocomplete="off" aria-label="Tu orden para el agente"></textarea>
+            <button id="send" class="send" aria-label="Enviar">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5m0 0l-6 6m6-6l6 6"/></svg>
+            </button>
+          </div>
+          <div class="hint" data-i18n="composerHint">El agente propone y vos firmás. Nada se ejecuta sin tu gesto. Tope paper: US$ 25 por propuesta · US$ 50 por día.</div>
+          <p id="chatMsg" class="form-msg" role="status"></p>
+        </div>
+      </div>
+    </section>
+
+    <aside class="rail" aria-label="Portfolio">
+      <div class="rsec">
+        <div class="rlabel" data-i18n="totalLabel">Valor total · paper</div>
+        <div class="hero-num num" id="totalValue">—</div>
+        <div class="hero-sub" id="totalDetail"><span class="mut">Entrá para ver tu portfolio paper</span></div>
+        <div class="chart hidden" id="sparkWrap"><svg id="spark" viewBox="0 0 316 54" preserveAspectRatio="none" aria-hidden="true"></svg><div class="spark-cap" data-i18n="sparkCap">Valor en esta sesión · precios en vivo</div></div>
+      </div>
+
+      <div class="rsec" id="walletSec">
+        <button id="paperPlanTrigger" class="plan-trigger hidden" type="button" aria-haspopup="dialog"></button>
+        <div class="avail">
+          <span class="a-l"><span class="tlogo usdc">$</span><span id="walletText">USDC disponible</span></span>
+          <span class="a-v num" id="availValue">—</span>
+        </div>
+        <p class="rail-note" id="walletDetail">Tu wallet paper es un ledger demo, sin claves ni fondos reales. Los precios vienen de Jupiter en vivo.</p>
+        <button id="mkWallet" class="btn-ghost wide hidden" data-i18n="createWallet">Crear wallet paper</button>
+        <div id="depositBox" class="deposit hidden">
+          <input id="depAmt" type="number" value="100" min="1" step="1" data-i18n-aria="depAmtAria" aria-label="Monto a cargar en USD">
+          <button id="dep" class="btn-ghost" data-i18n="deposit">Cargar USDC paper</button>
+        </div>
+      </div>
+
+      <div class="rsec">
+        <div class="rlabel" data-i18n="positions">Posiciones · paper</div>
+        <div id="positions"></div>
+      </div>
+
+      <section class="rsec wallet-read hidden" id="connectedWallet" aria-labelledby="walletReadTitle">
+        <h2 id="walletReadTitle" data-i18n="walletReadTitle">Wallet Solana</h2>
+        <p class="rail-note" data-i18n="walletReadNote">Solo lectura con Phantom. Estos saldos no se usan para operar en Onda.</p>
+        <label class="wallet-network" for="walletNetwork">
+          <span data-i18n="walletNetworkLabel">Red de consulta</span>
+          <select id="walletNetwork">
+            <option value="mainnet">Solana Mainnet</option>
+            <option value="devnet">Solana Devnet</option>
+          </select>
+        </label>
+        <div class="wallet-actions">
+          <button type="button" class="btn-ghost" id="walletAction" data-i18n="walletConnect">Conectar Phantom</button>
+          <button type="button" class="btn-ghost" id="walletRefresh" data-i18n="walletRefresh" hidden>Actualizar</button>
+        </div>
+        <p class="rail-note" id="walletDevnetNote" data-i18n="walletDevnetNote" hidden>Devnet: saldos de prueba. xStocks no se consultan en esta red.</p>
+        <div id="walletReadout" hidden>
+          <p class="wallet-address-label" data-i18n="walletPublicAddress">Dirección pública</p>
+          <code id="walletAddress"></code>
+          <dl id="walletBalances"></dl>
+        </div>
+        <p id="walletStatus" class="rail-note" role="status"></p>
+      </section>
+
+      <div class="rsec">
+        <div class="rlabel" data-i18n="watch">Para mirar</div>
+        <div id="watchlist"></div>
+        <div id="assetDetail" class="hidden" aria-live="polite"></div>
+      </div>
+
+      <section class="rsec agent-panel hidden" id="agentPanel" aria-labelledby="agentTitle">
+        <h2 id="agentTitle"></h2>
+        <p class="rail-note" id="agentLead"></p>
+        <button type="button" class="btn-ghost wide" data-agent-create></button>
+        <p class="rail-note agent-status" data-agent-status role="status"></p>
+        <div data-agent-out hidden></div>
+      </section>
+
+      <div class="rsec" id="mcpSettings">
+        <div class="rlabel">Agentes externos (MCP)</div>
+        <p class="rail-note">Conectá <b>tu</b> agente (ChatGPT, Claude, Cursor) con un token propio. El agente cotiza y propone; la firma es siempre acá, con slide-to-sign. Hoy ningún agente descubre Onda solo: el usuario conecta Onda una vez (URL + su token) y recién ahí su ChatGPT/Claude/Cursor puede operar; el descubrimiento por directorios llega recién si OpenAI/Anthropic aprueban el listing.</p>
+        <p class="rail-note" id="mcpEndpoint"></p>
+        <div class="deposit">
+          <input id="mcpTokenName" type="text" placeholder="Nombre (ej: Cursor laptop)" maxlength="80" aria-label="Nombre del token MCP">
+          <button id="createMcpToken" class="btn-ghost" type="button">Crear token</button>
+        </div>
+        <label class="rail-note" style="display:block"><input id="mcpPreset" type="checkbox" checked> Operar con confirmación en Onda (lectura + quote + propose)</label>
+        <div id="mcpSecret" class="empty-pos hidden" style="margin-top:8px"></div>
+        <div id="mcpTokens" class="ledger"></div>
+      </div>
+
+      <div class="rsec">
+        <div class="rlabel" data-i18n="history">Historial</div>
+        <div id="history" class="ledger"></div>
+      </div>
+    </aside>
+  </div>
+</div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
