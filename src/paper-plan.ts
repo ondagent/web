@@ -8,31 +8,38 @@ type Month = {
   fees: { knownLamports: string | null; totalLamports: string | null; fillsWithKnownFee: number; fillsWithoutKnownFee: number };
 };
 type Check = { reason: string; symbol: string; projectedBps: number; capBps: number };
-type ApiError = Error & { code?: string; details?: Check };
+export type ApiError = Error & { code?: string; details?: Check };
 
 const copy = (en: boolean) => en ? {
-  trigger: "Plan & monthly activity", title: "Your paper plan", close: "Close",
-  rules: "This plan only applies to simulated trades.",
-  period: "Report period (UTC)", month: "Month", year: "Year", activity: "Monthly activity", inProgress: "Month in progress",
-  buys: "Spent on buys", sells: "Received from sells", fees: "Total recorded fees",
+  trigger: "Plan and monthly activity", back: "Back to the chat",
+  pageTitle: "Your paper plan", kicker: "Paper · simulation only",
+  rules: "This plan only applies to simulated trades. Nothing here moves real money or schedules a purchase.",
+  emptyTitle: "No plan yet", emptyBody: "Set a monthly target and, if you want, a concentration cap. You can edit it at any time; every change keeps its own revision.",
+  summaryTarget: "Monthly target", summaryCap: "Concentration cap", summaryNoCap: "No cap",
+  effective: "In effect since", revisionLabel: "revision",
+  formTitle: "Target and cap", amount: "Monthly target (USD)", asset: "Target asset",
+  capAsset: "Capped asset", capPct: "Maximum share (%)", noCap: "No cap",
+  help: "The target tracks buys; it does not limit them. The cap blocks a proposal that would push that asset past its share of the paper portfolio.",
+  save: "Save plan", saving: "Saving…", saved: "Plan saved.",
+  reportTitle: "Monthly activity", period: "Report period (UTC)", month: "Month", year: "Year",
+  inProgress: "Month in progress", buys: "Spent on buys", sells: "Received from sells", fees: "Total recorded fees",
   feeUnknown: "Unknown", known: "Known fee subtotal", notApplicable: "No fills",
   ledger: "Paper ledger only. This is activity, not investment returns.",
   missing: "Some ledger entries could not be reconciled. Only matched fills are included.",
-  fills: (n: number) => n === 1 ? "1 reconciled fill" : `${n} reconciled fills`,
-  missingFees: (n: number) => n === 1 ? "1 fill missing a fee" : `${n} fills missing a fee`,
+  fills: (n: number) => n === 1 ? "1 reconciled fill" : n + " reconciled fills",
+  missingFees: (n: number) => n === 1 ? "1 fill missing a fee" : n + " fills missing a fee",
   noPlan: "There was no active plan in this month.",
-  targetHeading: "Contribution target", matched: "Spent on this target", targetMet: "Target reached", below: "Below target",
-  revision: "Effective from", start: "Create a plan", edit: "Edit plan", amount: "Monthly target (USD)", asset: "Target asset",
-  capLabel: "Concentration cap", capAsset: "Capped asset", capPct: "Maximum share (%)", noCap: "No cap",
-  help: "The contribution target tracks buys; it does not limit them. The optional cap blocks proposals that would exceed that share of the paper portfolio.",
-  historyHelp: "Edits take effect immediately. Each version tracks buys made while it applied; targets are not prorated or added together.",
-  save: "Save plan", saving: "Saving…", saved: "Plan saved.", loading: "Loading…", retry: "Reload data",
-  loadError: "Couldn’t load your paper plan or report.", changed: "Plan changed. Reload before editing.",
+  targetHeading: "Contribution target", matched: "Spent on this target", targetMet: "Target reached", below: "Below target", unverifiable: "Not verifiable",
+  historyHelp: "Edits take effect immediately. Each version counts the buys made while it applied; targets are not prorated or added together.",
+  historyTitle: "Revision history", historyEmpty: "No revisions yet.",
+  colWhen: "Effective from (UTC)", colAmount: "Monthly target", colCap: "Concentration cap", currentBadge: "current",
+  loading: "Loading…", retry: "Reload", loadError: "Couldn’t load your paper plan. Try again.",
+  unknownError: "Something went wrong. Try again.",
   invalid: "Enter a positive USD amount with up to two decimals, an eligible asset, and a cap from 0% to 100% if set.",
   badMonth: "Choose a valid month no later than the current UTC month.",
   accepted: "Paper plan checked · no concentration cap.",
-  check: (p: string, symbol: string, cap: string) => `${symbol}: projected ${p}% · cap ${cap}% · checked again at signing.`,
-  blocked: (p: string, symbol: string, cap: string) => `Blocked by your paper plan: ${symbol} would reach ${p}% (cap ${cap}%).`,
+  check: (p: string, symbol: string, cap: string) => symbol + ": projected " + p + "% · cap " + cap + "% · checked again at signing.",
+  blocked: (p: string, symbol: string, cap: string) => "Blocked by your paper plan: " + symbol + " would reach " + p + "% (cap " + cap + "%).",
   noData: "Couldn’t verify your paper plan: a balance, quote detail or current price is missing. No trade was authorized.",
   noBalance: "The paper balance no longer covers this proposal.",
   planChanged: "Your plan changed after this proposal. Request a new quote.",
@@ -40,28 +47,35 @@ const copy = (en: boolean) => en ? {
   replay: "This request already created a proposal. Check the original card.",
   request: "Refresh Onda before requesting another paper proposal.",
 } : {
-  trigger: "Plan y actividad mensual", title: "Tu plan paper", close: "Cerrar",
-  rules: "Este plan se aplica solo a operaciones simuladas.",
-  period: "Período del informe (UTC)", month: "Mes", year: "Año", activity: "Actividad del mes", inProgress: "Mes en curso",
-  buys: "Gastado en compras", sells: "Recibido por ventas", fees: "Comisiones totales registradas",
+  trigger: "Plan y actividad mensual", back: "Volver al chat",
+  pageTitle: "Tu plan paper", kicker: "Paper · solo simulación",
+  rules: "Este plan se aplica solo a operaciones simuladas. Acá no se mueve dinero real ni se programa ninguna compra.",
+  emptyTitle: "Todavía no hay plan", emptyBody: "Definí un objetivo mensual y, si querés, un tope de concentración. Podés editarlo cuando quieras: cada cambio conserva su propia revisión.",
+  summaryTarget: "Objetivo mensual", summaryCap: "Tope de concentración", summaryNoCap: "Sin tope",
+  effective: "Vigente desde", revisionLabel: "revisión",
+  formTitle: "Objetivo y tope", amount: "Objetivo mensual (USD)", asset: "Activo objetivo",
+  capAsset: "Activo con tope", capPct: "Peso máximo (%)", noCap: "Sin tope",
+  help: "El objetivo mide compras; no las limita. El tope bloquea una propuesta que dejaría a ese activo por encima de su peso en el portfolio paper.",
+  save: "Guardar plan", saving: "Guardando…", saved: "Plan guardado.",
+  reportTitle: "Actividad del mes", period: "Período del informe (UTC)", month: "Mes", year: "Año",
+  inProgress: "Mes en curso", buys: "Gastado en compras", sells: "Recibido por ventas", fees: "Comisiones totales registradas",
   feeUnknown: "Desconocidas", known: "Subtotal conocido de comisiones", notApplicable: "Sin operaciones",
   ledger: "Datos del ledger paper. Es actividad, no rentabilidad de mercado.",
   missing: "No se pudieron conciliar algunos movimientos. Solo se incluyen las operaciones que coinciden.",
-  fills: (n: number) => n === 1 ? "1 operación conciliada" : `${n} operaciones conciliadas`,
-  missingFees: (n: number) => n === 1 ? "1 operación sin comisión registrada" : `${n} operaciones sin comisión registrada`,
+  fills: (n: number) => n === 1 ? "1 operación conciliada" : n + " operaciones conciliadas",
+  missingFees: (n: number) => n === 1 ? "1 operación sin comisión registrada" : n + " operaciones sin comisión registrada",
   noPlan: "No había un plan vigente en este mes.",
-  targetHeading: "Objetivo de aporte", matched: "Gastado en este objetivo", targetMet: "Objetivo alcanzado", below: "Por debajo del objetivo",
-  revision: "Vigente desde", start: "Crear un plan", edit: "Editar plan", amount: "Objetivo mensual (USD)", asset: "Activo objetivo",
-  capLabel: "Tope de concentración", capAsset: "Activo con tope", capPct: "Peso máximo (%)", noCap: "Sin tope",
-  help: "El objetivo de aporte mide compras; no las limita. El tope opcional bloquea propuestas que superarían ese peso en el portfolio paper.",
+  targetHeading: "Objetivo de aporte", matched: "Gastado en este objetivo", targetMet: "Objetivo alcanzado", below: "Por debajo del objetivo", unverifiable: "No verificable",
   historyHelp: "Los cambios rigen al instante. Cada versión cuenta las compras de su vigencia; los objetivos no se prorratean ni se suman.",
-  save: "Guardar plan", saving: "Guardando…", saved: "Plan guardado.", loading: "Cargando…", retry: "Recargar datos",
-  loadError: "No pudimos cargar el plan o el informe paper.", changed: "El plan cambió. Recargá los datos antes de editar.",
+  historyTitle: "Historial de revisiones", historyEmpty: "Todavía no hay revisiones.",
+  colWhen: "Vigente desde (UTC)", colAmount: "Objetivo mensual", colCap: "Tope de concentración", currentBadge: "actual",
+  loading: "Cargando…", retry: "Recargar", loadError: "No pudimos cargar tu plan paper. Probá de nuevo.",
+  unknownError: "Algo falló. Probá de nuevo.",
   invalid: "Ingresá un importe positivo con hasta dos decimales, un activo disponible y, si hay tope, un máximo entre 0% y 100%.",
   badMonth: "Elegí un mes válido que no sea posterior al mes actual en UTC.",
   accepted: "Plan paper verificado · sin tope de concentración.",
-  check: (p: string, symbol: string, cap: string) => `${symbol}: proyección ${p}% · tope ${cap}% · se verifica al firmar.`,
-  blocked: (p: string, symbol: string, cap: string) => `Tu plan paper bloqueó la propuesta: ${symbol} quedaría en ${p}% (tope ${cap}%).`,
+  check: (p: string, symbol: string, cap: string) => symbol + ": proyección " + p + "% · tope " + cap + "% · se verifica al firmar.",
+  blocked: (p: string, symbol: string, cap: string) => "Tu plan paper bloqueó la propuesta: " + symbol + " quedaría en " + p + "% (tope " + cap + "%).",
   noData: "No se pudo verificar tu plan paper: falta un saldo, un dato de la cotización o un precio vigente. No se autorizó la operación.",
   noBalance: "El saldo paper ya no alcanza para esta propuesta.",
   planChanged: "Tu plan cambió después de esta propuesta. Pedí una cotización nueva.",
@@ -77,7 +91,7 @@ export function planCheckText(c: Check, en: boolean, locale: string) {
   return c.reason === "no_cap" ? s.accepted : s.check(pct(c.projectedBps, locale), c.symbol, pct(c.capBps, locale));
 }
 
-export function planErrorText(e: ApiError, en: boolean, locale: string) {
+export function planErrorText(e: ApiError, en: boolean, locale: string, fallback?: string) {
   const s = copy(en);
   if (e.code === "PLAN_CAP_EXCEEDED" && e.details) {
     const c = e.details;
@@ -85,241 +99,354 @@ export function planErrorText(e: ApiError, en: boolean, locale: string) {
   }
   const errors: Record<string, string> = {
     PLAN_DATA_UNAVAILABLE: s.noData, PLAN_BALANCE_CHANGED: s.noBalance,
-    PLAN_CHANGED: s.planChanged, PLAN_INVALID: s.invalid, PLAN_EDIT_CONFLICT: s.changed,
+    PLAN_CHANGED: s.planChanged, PLAN_INVALID: s.invalid, PLAN_EDIT_CONFLICT: s.planChanged,
     PLAN_MONTH_INVALID: s.badMonth, PLAN_REQUEST_REPLAY: s.replay, PLAN_REQUEST_ID_REQUIRED: s.request,
-    QUOTE_EXPIRED: s.expired, confirmation_expired: s.expired,
+    QUOTE_EXPIRED: s.expired, confirmation_expired: s.expired, CONFIRMATION_NOT_PENDING: s.planChanged,
+    CONFIRMATION_SUPERSEDED: s.planChanged,
   };
-  return e.code && Object.hasOwn(errors, e.code) ? errors[e.code] : e.message;
+  if (e.code && Object.hasOwn(errors, e.code)) return errors[e.code];
+  return fallback ?? e.message;
 }
-
-function decimal(value: string, locale: string, min = 0) {
-  const [whole, fraction = ""] = value.split(".");
-  const part = fraction.replace(/0+$/, "").padEnd(min, "0");
-  const mark = (1.5).toLocaleString(locale).charAt(1);
-  return BigInt(whole).toLocaleString(locale) + (part ? mark + part : "");
-}
-
-export function mountPaperPlan(trigger: HTMLButtonElement, version: unknown, api: Api, en: boolean, locale: string) {
-  if (version !== 1) return;
+export function mountPlanPage(app: HTMLElement, version: unknown, api: Api, en: boolean, locale: string): boolean {
+  if (version !== 1) return false;
   const s = copy(en);
-  const doc = trigger.ownerDocument;
-  const dialog = doc.createElement("dialog");
-  dialog.className = "plan-dialog";
-  dialog.setAttribute("aria-labelledby", "paperPlanTitle");
-  dialog.innerHTML = `
-    <header class="plan-head">
-      <div><h2 id="paperPlanTitle">${s.title}</h2><p>${s.rules}</p></div>
-      <form method="dialog"><button class="btn-ghost" autofocus>${s.close}</button></form>
-    </header>
-    <div class="plan-body">
-      <fieldset class="plan-month">
-        <legend>${s.period}</legend>
-        <label><span class="plan-visually-hidden">${s.month}</span><select name="reportMonth"></select></label>
-        <label><span class="plan-visually-hidden">${s.year}</span><input name="reportYear" type="number" min="1000" step="1" required></label>
-      </fieldset>
-      <div class="plan-state" role="status" aria-live="polite"></div>
-      <button type="button" class="btn-ghost plan-retry hidden">${s.retry}</button>
-      <div class="plan-report"></div>
-      <details class="plan-edit hidden">
-        <summary></summary>
-        <form class="plan-form">
-          <p>${s.help}</p>
-          <div class="plan-fields">
-            <label>${s.amount}<input name="monthlyUsd" type="text" inputmode="decimal" maxlength="10" required></label>
-            <label>${s.asset}<select name="targetSymbol" required></select></label>
-            <label>${s.capAsset}<select name="capSymbol"></select></label>
-            <label>${s.capPct}<input name="capPercent" type="text" inputmode="decimal" maxlength="6"></label>
-          </div>
-          <button class="btn-light" type="submit">${s.save}</button>
-          <div class="plan-form-message" role="status" aria-live="polite"></div>
-        </form>
-      </details>
-    </div>`;
-  doc.body.append(dialog);
-  trigger.textContent = s.trigger;
-  trigger.classList.remove("hidden");
+  const doc = app.ownerDocument;
+  const h = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = "") => {
+    const node = doc.createElement(tag);
+    if (cls) node.className = cls;
+    if (text) node.textContent = text;
+    return node;
+  };
+  const split = (value: string) => {
+    const [whole, fraction = ""] = value.split(".");
+    return { whole, fraction };
+  };
+  const money = (value: string) => {
+    const { whole, fraction } = split(value);
+    const part = fraction.padEnd(2, "0");
+    const mark = (1.5).toLocaleString(locale).charAt(1);
+    return "US$ " + BigInt(whole).toLocaleString(locale) + mark + part;
+  };
+  const moneyTrimmed = (value: string) => {
+    const { whole, fraction } = split(value);
+    const part = fraction.replace(/0+$/, "").padEnd(2, "0");
+    const mark = (1.5).toLocaleString(locale).charAt(1);
+    return "US$ " + BigInt(whole).toLocaleString(locale) + mark + part;
+  };
+  const sol = (lamports: string) => {
+    const padded = lamports.padStart(10, "0");
+    const mark = (1.5).toLocaleString(locale).charAt(1);
+    return BigInt(padded.slice(0, -9)).toLocaleString(locale) + mark + padded.slice(-9).replace(/0+$/, "").padEnd(1, "0") + " SOL";
+  };
+  const utcStamp = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
+  const when = (iso: string) => utcStamp.format(new Date(iso)) + " UTC";
+  const monthNames = new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" });
 
-  const $ = <T extends HTMLElement>(sel: string) => dialog.querySelector<T>(sel)!;
-  const state = $(".plan-state"), report = $(".plan-report"), edit = $<HTMLDetailsElement>(".plan-edit");
-  const retry = $<HTMLButtonElement>(".plan-retry");
-  const month = $<HTMLSelectElement>("[name=reportMonth]");
-  const year = $<HTMLInputElement>("[name=reportYear]");
-  const form = $<HTMLFormElement>(".plan-form");
-  const formMessage = $(".plan-form-message");
-  const save = $<HTMLButtonElement>(".plan-form [type=submit]");
-  const amount = $<HTMLInputElement>("[name=monthlyUsd]"), target = $<HTMLSelectElement>("[name=targetSymbol]");
-  const asset = $<HTMLSelectElement>("[name=capSymbol]"), cap = $<HTMLInputElement>("[name=capPercent]");
-  const options = (values: string[]) => values.map(value => {
-    const option = doc.createElement("option");
-    option.value = value;
-    option.textContent = value || s.noCap;
-    return option;
-  });
-  const utcMonth = () => new Date().toISOString().slice(0, 7);
-  const monthName = new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" });
+  const page = h("section", "planpage");
+  page.setAttribute("aria-labelledby", "planPageTitle");
+  const inner = h("div", "planpage-inner");
+  const back = h("a", "planpage-back", "← " + s.back);
+  back.setAttribute("href", "/");
+  const head = h("header", "planpage-head");
+  head.append(h("p", "planpage-kicker", s.kicker), h("h1", "", s.pageTitle));
+  head.lastElementChild!.id = "planPageTitle";
+  head.append(h("p", "planpage-lede", s.rules));
+  const hero = h("div", "plan-hero");
+
+  const form = h("form", "planpage-card plan-form");
+  form.setAttribute("novalidate", "");
+  form.append(h("h2", "", s.formTitle), h("p", "plan-help", s.help));
+  const fields = h("div", "plan-fields");
+  const field = (label: string, control: HTMLElement) => {
+    const wrap = h("label");
+    wrap.append(h("span", "", label), control);
+    fields.append(wrap);
+    return control;
+  };
+  const amount = field(s.amount, h("input")) as HTMLInputElement;
+  amount.name = "monthlyUsd";
+  amount.type = "text";
+  amount.inputMode = "decimal";
+  amount.autocomplete = "off";
+  amount.maxLength = 10;
+  const target = field(s.asset, h("select")) as HTMLSelectElement;
+  target.name = "targetSymbol";
+  const capAsset = field(s.capAsset, h("select")) as HTMLSelectElement;
+  capAsset.name = "capSymbol";
+  const capPct = field(s.capPct, h("input")) as HTMLInputElement;
+  capPct.name = "capPercent";
+  capPct.type = "text";
+  capPct.inputMode = "decimal";
+  capPct.autocomplete = "off";
+  capPct.maxLength = 6;
+  const formFoot = h("div", "plan-form-foot");
+  const save = h("button", "btn-light", s.save);
+  save.type = "submit";
+  const formMsg = h("p", "plan-form-message");
+  formMsg.setAttribute("role", "status");
+  formMsg.setAttribute("aria-live", "polite");
+  formFoot.append(save, formMsg);
+  form.append(fields, formFoot);
+
+  const reportCard = h("section", "planpage-card plan-report");
+  const reportHead = h("div", "plan-report-head");
+  reportHead.append(h("h2", "", s.reportTitle));
+  const period = h("div", "plan-period");
+  period.append(h("span", "plan-period-label", s.period));
+  const month = h("select") as HTMLSelectElement;
+  month.name = "reportMonth";
+  month.setAttribute("aria-label", s.month);
+  const year = h("input") as HTMLInputElement;
+  year.name = "reportYear";
+  year.type = "number";
+  year.min = "1000";
+  year.step = "1";
+  year.setAttribute("aria-label", s.year);
+  period.append(month, year);
+  reportHead.append(period);
+  const reportBody = h("div", "plan-report-body");
+  reportCard.append(reportHead, reportBody);
+
+  const historyCard = h("section", "planpage-card plan-history");
+  historyCard.append(h("h2", "", s.historyTitle));
+  const historyBody = h("div", "plan-history-body");
+  historyCard.append(historyBody);
+
+  const grid = h("div", "planpage-grid");
+  grid.append(form, reportCard);
+  inner.append(back, head, hero, grid, historyCard);
+  page.append(inner);
+  app.append(page);
+
   for (let i = 0; i < 12; i++) {
-    const option = doc.createElement("option");
+    const option = h("option", "", monthNames.format(new Date(Date.UTC(2020, i, 1))));
     option.value = String(i + 1).padStart(2, "0");
-    option.textContent = monthName.format(new Date(Date.UTC(2020, i, 1)));
     month.append(option);
   }
-  let generation = 0;
   let current: Plan | null = null;
-  let saving = false;
-  const updateCap = () => {
-    cap.disabled = !asset.value;
-    cap.required = !!asset.value;
-  };
-  asset.addEventListener("change", updateCap);
+  let ordinal = 0;
+  let pendingRequest: string | null = null;
+  let busy = false;
+  const errorText = (err: unknown) => planErrorText(err as ApiError, en, locale, s.unknownError);
 
-  function render(m: Month) {
-    const el = (tag: string, text = "", className = "") => {
-      const node = doc.createElement(tag);
-      node.textContent = text;
-      node.className = className;
-      return node;
-    };
-    const dollars = (v: string) => `US$ ${decimal(v, locale, 2)}`;
-    const sol = (v: string) => {
-      const d = v.padStart(10, "0");
-      return `${decimal(d.slice(0, -9) + "." + d.slice(-9), locale)} SOL`;
-    };
-    const head = el("div", "", "plan-section-head");
-    head.append(el("h3", s.activity), el("span", m.closed ? s.fills(m.reconciledFills) : s.inProgress, "mut"));
-    const totals = el("dl", "", "plan-totals");
+  const updateCap = () => {
+    capPct.disabled = !capAsset.value;
+    capPct.required = false;
+  };
+  capAsset.addEventListener("change", updateCap);
+
+  function renderHero() {
+    hero.replaceChildren();
+    if (!current) {
+      hero.classList.add("is-empty");
+      hero.append(h("p", "k", s.emptyTitle), h("p", "hero-body", s.emptyBody));
+      return;
+    }
+    hero.classList.remove("is-empty");
+    const line = h("div", "hero-line");
+    line.append(h("p", "k", s.summaryTarget), h("p", "v num", money(current.monthlyUsd)), h("p", "sym", current.targetSymbol));
+    const side = h("div", "hero-side");
+    side.append(h("p", "k", s.summaryCap),
+      h("p", "v2 num", current.cap ? current.cap.symbol + " · " + pct(current.cap.bps, locale) + "%" : s.summaryNoCap));
+    side.append(h("p", "t", s.effective + " " + when(current.effectiveAt) + (ordinal ? " · " + s.revisionLabel + " " + ordinal : "")));
+    hero.append(line, side);
+  }
+
+  function renderHistory(items: Plan[]) {
+    ordinal = items.length;
+    renderHero();
+    historyBody.replaceChildren();
+    if (!items.length) {
+      historyBody.append(h("p", "mut", s.historyEmpty));
+      return;
+    }
+    const table = h("table", "plan-table");
+    const caption = h("caption", "plan-visually-hidden", s.historyTitle);
+    const thead = h("thead");
+    const headRow = h("tr");
+    for (const label of [s.colWhen, s.colAmount, s.colCap]) headRow.append(h("th", "", label));
+    thead.append(headRow);
+    const tbody = h("tbody");
+    items.forEach((item, index) => {
+      const row = h("tr");
+      if (index === 0) row.className = "is-current";
+      const stamp = h("td");
+      stamp.append(h("span", "num", when(item.effectiveAt)));
+      if (index === 0) stamp.append(h("span", "plan-badge", s.currentBadge));
+      row.append(stamp, h("td", "num", money(item.monthlyUsd) + " · " + item.targetSymbol),
+        h("td", "num", item.cap ? item.cap.symbol + " · " + pct(item.cap.bps, locale) + "%" : s.noCap));
+      tbody.append(row);
+    });
+    table.append(caption, thead, tbody);
+    historyBody.append(table, h("p", "plan-note", s.historyHelp));
+  }
+
+  function renderReport(m: Month) {
+    reportBody.replaceChildren();
+    const totals = h("dl", "plan-totals");
     const metric = (label: string, value: string, aside?: string) => {
-      const div = el("div");
-      div.append(el("dt", label), el("dd", value));
-      if (aside) div.append(el("p", aside, "mut"));
-      totals.append(div);
+      const cell = h("div");
+      cell.append(h("dt", "", label), h("dd", "num", value));
+      if (aside) cell.append(h("p", "mut", aside));
+      totals.append(cell);
     };
-    const fee = m.fees.totalLamports !== null ? sol(m.fees.totalLamports)
-      : m.reconciledFills || m.unreconciledFills ? s.feeUnknown : s.notApplicable;
+    const feeValue = m.fees.totalLamports !== null ? sol(m.fees.totalLamports)
+      : (m.reconciledFills || m.unreconciledFills) ? s.feeUnknown : s.notApplicable;
     const evidence = [
-      m.fees.totalLamports === null && m.fees.knownLamports !== null ? `${s.known}: ${sol(m.fees.knownLamports)}` : "",
+      m.fees.totalLamports === null && m.fees.knownLamports !== null ? s.known + ": " + sol(m.fees.knownLamports) : "",
       m.fees.fillsWithoutKnownFee ? s.missingFees(m.fees.fillsWithoutKnownFee) : "",
     ].filter(Boolean).join(" · ");
-    metric(s.buys, dollars(m.buyUsd));
-    metric(s.sells, dollars(m.sellUsd));
-    metric(s.fees, fee, evidence);
-    const content = [head, totals, el("p", s.ledger, "mut")];
-    if (m.unreconciledFills) content.push(el("p", s.missing, "plan-caution"));
-    const targets = el("section", "", "plan-targets");
-    targets.append(el("h3", s.targetHeading));
-    if (!m.revisions.length) targets.append(el("p", s.noPlan, "mut"));
+    metric(s.buys, money(m.buyUsd));
+    metric(s.sells, money(m.sellUsd));
+    metric(s.fees, feeValue, evidence);
+    reportBody.append(totals, h("p", "plan-note", s.ledger));
+    if (m.unreconciledFills) reportBody.append(h("p", "plan-caution", s.missing));
+    const targets = h("section", "plan-targets");
+    const targetHead = h("div", "plan-section-head");
+    targetHead.append(h("h3", "", s.targetHeading), h("span", "mut", m.closed ? s.fills(m.reconciledFills) : s.inProgress));
+    targets.append(targetHead);
+    if (!m.revisions.length) targets.append(h("p", "plan-note", s.noPlan));
     for (const rev of [...m.revisions].reverse()) {
-      const line = el("div", "", "plan-target-line");
-      const desc = el("div");
-      const effective = new Intl.DateTimeFormat(locale, {
-        dateStyle: "medium", timeStyle: "short", timeZone: "UTC",
-      }).format(new Date(rev.plan.effectiveAt));
-      desc.append(el("strong", rev.plan.targetSymbol),
-        el("p", `${s.revision} ${effective} UTC`, "mut"),
-        el("p", rev.plan.cap ? `${s.capLabel}: ${rev.plan.cap.symbol} · ${pct(rev.plan.cap.bps, locale)}%` : s.noCap, "mut"));
-      const value = el("div", "", "plan-target-value");
-      value.append(el("span", s.matched, "mut"),
-        el("strong", `${dollars(rev.targetBuyUsd)} / ${dollars(rev.plan.monthlyUsd)}`),
-        el("span", rev.targetReached === null ? (en ? "Unknown" : "No verificable") : rev.targetReached ? s.targetMet : s.below,
-          rev.targetReached === true ? "up" : "mut"));
+      const line = h("div", "plan-target-line");
+      const desc = h("div");
+      desc.append(h("strong", "", rev.plan.targetSymbol),
+        h("p", "mut", s.effective + " " + when(rev.plan.effectiveAt)),
+        h("p", "mut", rev.plan.cap ? s.summaryCap + ": " + rev.plan.cap.symbol + " · " + pct(rev.plan.cap.bps, locale) + "%" : s.summaryNoCap));
+      const value = h("div", "plan-target-value");
+      const state = rev.targetReached === null ? s.unverifiable : rev.targetReached ? s.targetMet : s.below;
+      value.append(h("span", "mut", s.matched),
+        h("strong", "num", moneyTrimmed(rev.targetBuyUsd) + " / " + money(rev.plan.monthlyUsd)),
+        h("span", rev.targetReached === true ? "up" : "mut", state));
       line.append(desc, value);
       targets.append(line);
     }
-    if (m.revisions.length) targets.append(el("p", s.historyHelp, "mut"));
-    report.replaceChildren(...content, targets);
+    reportBody.append(targets);
   }
 
-  async function loadReport(readPlan: boolean) {
-    const id = ++generation;
-    state.textContent = s.loading;
-    retry.classList.add("hidden");
-    report.replaceChildren();
-    if (readPlan) edit.classList.add("hidden");
+  function fillForm(config: { plan: Plan | null; assets: string[] }) {
+    current = config.plan;
+    const options = (values: string[]) => values.map(value => {
+      const option = h("option", "", value || s.noCap);
+      option.value = value;
+      return option;
+    });
+    target.replaceChildren(...options(config.assets));
+    capAsset.replaceChildren(...options([""].concat(config.assets)));
+    amount.value = current ? (en ? current.monthlyUsd : current.monthlyUsd.replace(".", ",")) : "";
+    if (current) target.value = current.targetSymbol;
+    capAsset.value = current && current.cap ? current.cap.symbol : "";
+    capPct.value = current && current.cap ? String(current.cap.bps / 100).replace(".", en ? "." : ",") : "";
+    updateCap();
+    renderHero();
+  }
+
+  async function loadReport() {
+    const id = month.value && year.value ? year.value + "-" + month.value : "";
+    reportBody.replaceChildren(h("p", "mut", s.loading));
     try {
-      const [m, config] = await Promise.all([
-        api("GET", "/api/v1/paper-plan/month?month=" + encodeURIComponent(`${year.value}-${month.value}`)),
-        readPlan ? api("GET", "/api/v1/paper-plan") : null,
-      ]);
-      if (id !== generation || !dialog.open) return;
-      if (config) {
-        current = config.plan;
-        if (current) report.after(edit);
-        else report.before(edit);
-        target.replaceChildren(...options(config.assets));
-        asset.replaceChildren(...options(["", ...config.assets]));
-        amount.value = "";
-        if (current) {
-          amount.value = en ? current.monthlyUsd : current.monthlyUsd.replace(".", ",");
-          target.value = current.targetSymbol;
-        }
-        asset.value = current?.cap?.symbol || "";
-        cap.value = current?.cap ? String(current.cap.bps / 100).replace(".", en ? "." : ",") : "";
-        edit.querySelector("summary")!.textContent = current ? s.edit : s.start;
-        edit.open = !current;
-        edit.classList.remove("hidden");
-        formMessage.textContent = "";
-        updateCap();
-      }
-      render(m);
-      state.textContent = "";
+      const data = await api("GET", "/api/v1/paper-plan/month?month=" + encodeURIComponent(id));
+      renderReport(data as Month);
     } catch (err) {
-      if (id !== generation || !dialog.open) return;
-      const e = err as ApiError;
-      state.textContent = e.code === "PLAN_MONTH_INVALID" ? s.badMonth : s.loadError;
-      retry.classList.remove("hidden");
+      reportBody.replaceChildren(h("p", "plan-caution", errorText(err)));
     }
   }
 
-  trigger.addEventListener("click", () => {
-    if (dialog.open) return;
-    const [y, m] = utcMonth().split("-");
-    year.max = year.value = y;
-    month.value = m;
-    dialog.showModal();
-    void loadReport(true);
-  });
-  const changeMonth = () => {
-    if (saving) return;
-    if (!year.reportValidity()) return;
-    void loadReport(edit.classList.contains("hidden"));
-  };
-  month.addEventListener("change", changeMonth);
-  year.addEventListener("change", changeMonth);
-  retry.addEventListener("click", () => { void loadReport(true); });
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    if (saving) return;
-    const n = amount.value.trim().replace(",", ".");
-    const percent = cap.value.trim().replace(",", ".");
-    const valid = (x: string) => /^[0-9]{1,7}(\.[0-9]{1,2})?$/.test(x);
-    if (!valid(n) || Number(n) <= 0 || (asset.value && (!valid(percent) || Number(percent) > 100))) {
-      formMessage.textContent = s.invalid;
+  async function load(initial: boolean) {
+    if (initial) {
+      const now = new Date().toISOString().slice(0, 7).split("-");
+      year.max = year.value = now[0];
+      month.value = now[1];
+    }
+    historyBody.replaceChildren(h("p", "mut", s.loading));
+    try {
+      const [config, history] = await Promise.all([
+        api("GET", "/api/v1/paper-plan"),
+        api("GET", "/api/v1/paper-plan/revisions"),
+      ]);
+      fillForm(config);
+      renderHistory((history.items || []) as Plan[]);
+    } catch (err) {
+      historyBody.replaceChildren(h("p", "plan-caution", errorText(err)));
       return;
     }
-    saving = true;
-    save.disabled = month.disabled = year.disabled = true;
+    await loadReport();
+  }
+
+  const changePeriod = () => {
+    if (busy) return;
+    if (!year.value || Number(year.value) < 1000) {
+      formMsg.textContent = s.badMonth;
+      return;
+    }
+    void loadReport();
+  };
+  month.addEventListener("change", changePeriod);
+  year.addEventListener("change", changePeriod);
+
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (busy) return;
+    const clean = (value: string) => value.trim().replace(",", ".");
+    const valid = (value: string) => {
+      const { whole, fraction } = split(value);
+      return whole.length > 0 && whole.length <= 7 && whole.split("").every(c => c >= "0" && c <= "9") &&
+        fraction.split("").every(c => c >= "0" && c <= "9") && fraction.length <= 2;
+    };
+    const value = clean(amount.value);
+    const percent = clean(capPct.value);
+    if (!valid(value) || Number(value) <= 0 || (capAsset.value && (!valid(percent) || Number(percent) > 100))) {
+      formMsg.textContent = s.invalid;
+      return;
+    }
+    busy = true;
+    save.disabled = true;
     save.textContent = s.saving;
-    formMessage.textContent = "";
+    formMsg.textContent = "";
+    pendingRequest = pendingRequest ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join("");
     try {
-      const r = await api("POST", "/api/v1/paper-plan", {
-        expectedRevision: current?.revision ?? 0, monthlyUsd: n, targetSymbol: target.value,
-        cap: asset.value ? { symbol: asset.value, bps: Math.round(Number(percent) * 100) } : null,
+      await api("POST", "/api/v1/paper-plan", {
+        expectedRevision: current ? current.revision : 0,
+        monthlyUsd: value,
+        targetSymbol: target.value,
+        cap: capAsset.value ? { symbol: capAsset.value, bps: Math.round(Number(percent) * 100) } : null,
+        requestId: pendingRequest,
       });
-      current = r.plan;
-      if (dialog.open) {
-        report.after(edit);
-        edit.querySelector("summary")!.textContent = s.edit;
-        edit.open = false;
-        await loadReport(false);
-        if (!retry.classList.contains("hidden")) return;
-        state.textContent = s.saved;
-      }
-    } catch (e) {
-      formMessage.textContent = planErrorText(e as ApiError, en, locale);
-      if ((e as ApiError).code === "PLAN_EDIT_CONFLICT") retry.classList.remove("hidden");
+      pendingRequest = null;
+      formMsg.textContent = s.saved;
+      await load(false);
+    } catch (err) {
+      formMsg.textContent = errorText(err);
     } finally {
-      saving = false;
-      save.disabled = month.disabled = year.disabled = false;
+      busy = false;
+      save.disabled = false;
       save.textContent = s.save;
     }
   });
+
+  void load(true);
+  return true;
+}
+
+export function planTriggerLabel(en: boolean) { return copy(en).trigger; }
+
+export function mountPlanUnavailable(app: HTMLElement, en: boolean) {
+  const doc = app.ownerDocument;
+  const page = doc.createElement("section");
+  page.className = "planpage";
+  const inner = doc.createElement("div");
+  inner.className = "planpage-inner";
+  const back = doc.createElement("a");
+  back.className = "planpage-back";
+  back.setAttribute("href", "/");
+  back.textContent = "← " + copy(en).back;
+  const title = doc.createElement("h1");
+  title.textContent = copy(en).pageTitle;
+  const note = doc.createElement("p");
+  note.className = "planpage-lede";
+  note.textContent = en
+    ? "This server doesn’t offer the paper plan yet. The chat and portfolio work as usual."
+    : "Este servidor todavía no ofrece el plan paper. El chat y el portfolio funcionan como siempre.";
+  inner.append(back, title, note);
+  page.append(inner);
+  app.append(page);
 }

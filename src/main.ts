@@ -4,7 +4,7 @@ import { mountPrivyIfEnabled } from "./privy";
 import { DES, DEN } from "./demo-i18n";
 import { createTour, tourSeen } from "./tour";
 import { mountAgentPanel } from "./agent-panel";
-import { mountPaperPlan, planCheckText, planErrorText } from "./paper-plan";
+import { mountPlanPage, mountPlanUnavailable, planCheckText, planErrorText, planTriggerLabel } from "./paper-plan";
 const D = IS_EN ? DEN : DES;
 const API = import.meta.env.VITE_API_URL ?? "";
 document.documentElement.lang = IS_EN ? "en" : "es";
@@ -739,7 +739,16 @@ $("demoLeave").addEventListener("click", () => $("logout").click());
 
 function showApp(email: string, demo: { expiresAt: string } | null = null, planVersion?: unknown) {
   paperPlanVersion = planVersion;
-  mountPaperPlan($("paperPlanTrigger") as HTMLButtonElement, planVersion, api, IS_EN, LOCALE);
+  const planRoute = /^\/plan\/?$/.test(location.pathname);
+  if (planRoute) {
+    document.querySelector(".app")?.classList.add("on-plan");
+    if (!mountPlanPage($("appShell") as HTMLElement, planVersion, api, IS_EN, LOCALE)) mountPlanUnavailable($("appShell") as HTMLElement, IS_EN);
+  } else if (planVersion === 1) {
+    const planTrigger = $("paperPlanTrigger") as HTMLButtonElement;
+    planTrigger.textContent = planTriggerLabel(IS_EN);
+    planTrigger.classList.remove("hidden");
+    planTrigger.addEventListener("click", () => location.assign("/plan"));
+  }
   showDemoBanner(demo);
   $("chips").classList.remove("hidden"); $("tourBtn").classList.remove("hidden");
   mountAgent();
@@ -784,7 +793,7 @@ on("demoStart", "click", busy($("demoStart") as HTMLButtonElement, D.demoCtaBusy
   const msg = $("authMsg");
   try {
     const j = await api("POST", "/api/v1/demo/session");
-    csrf = j.csrfToken; setMsg(msg, "", true); showApp(j.email, j.demo);
+    csrf = j.csrfToken; setMsg(msg, "", true); showApp(j.email, j.demo, j.paperPlanVersion);
   } catch (e: any) { setMsg(msg, e.message); }
 }));
 on("logout", "click", async () => {
