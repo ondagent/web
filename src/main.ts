@@ -637,11 +637,6 @@ function greetEmpty() {
   }
   if (!portfolio.positions?.length && bal > 0) {
     addMsg("bot", S.greetFunded(fmtUsd(bal)));
-    addPrompts([
-      { label: S.promptInvest10, amtSym: [10, "SPYx"] },
-      { label: S.promptBuyApple, amtSym: [5, "AAPLx"] },
-      { label: S.promptBuyNvidia, amtSym: [5, "NVDAx"] },
-    ]);
     const watch = document.createElement("div");
     const prices = portfolio.prices || {};
     watch.innerHTML = `<div class="rlabel" style="margin:12px 0 2px">${S.watchTitle}</div><div class="watch">${Object.keys(NAMES).map((s) => {
