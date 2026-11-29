@@ -1,6 +1,10 @@
 import { S, LANG, IS_EN, LOCALE, setLang, orderText, localizeServerReply, localizeServerMessage } from "./i18n";
 import { mountWalletPanel } from "./wallet-panel";
 import { mountPrivyIfEnabled } from "./privy";
+import { DES, DEN } from "./demo-i18n";
+import { createTour, tourSeen } from "./tour";
+import { mountAgentPanel } from "./agent-panel";
+const D = IS_EN ? DEN : DES;
 const API = import.meta.env.VITE_API_URL ?? "";
 document.documentElement.lang = IS_EN ? "en" : "es";
 if (IS_EN) document.title = "Onda — Your investing agent";
@@ -613,6 +617,7 @@ async function sendChat(text: string) {
     const r = await api("POST", "/api/v1/chat/message", { message: m });
     typing.remove();
     if (r.reply) addMsg("bot", localizeServerReply(r.reply));
+    if (r.assetSheet) { await openAssetDetail(r.assetSheet); $("assetDetail").scrollIntoView({ block: "nearest", behavior: "smooth" }); }
     if (r.confirmation) showCard(r.confirmation, m);
     else if (r.portfolio) { renderPortfolio(r.portfolio); await refresh(); }
   } catch (e: any) {
@@ -695,7 +700,43 @@ async function openDeepLinkConfirmation() {
   } catch (e: any) { addMsg("err", "No pude abrir esa confirmación desde el link. Entrá y fijate tu historial: " + e.message); }
 }
 
-function showApp(email: string) {
+const tour = createTour({
+  doc: document, storage: localStorage, labels: { next: D.tourNext, back: D.tourBack, skip: D.tourSkip, done: D.tourDone, aria: D.tourAria, step: D.tourStep },
+  steps: [
+    () => $("appComposer"), () => $("ticker"), () => ($("card").children.length ? $("card") : $("appComposer")), () => $("totalValue"), () => $("watchlist"),
+  ].map((target, i) => ({ target, ...D.tourSteps[i] })),
+});
+$("tourBtn").textContent = D.tourReplay;
+$("tourBtn").addEventListener("click", () => tour.start());
+$("chips").setAttribute("aria-label", D.chipsAria);
+for (const c of D.chips) { const b = document.createElement("button"); b.type = "button"; b.textContent = c.label; b.addEventListener("click", () => sendChat(c.ask)); $("chips").appendChild(b); }
+$("agentTitle").textContent = D.agentTitle; $("agentLead").textContent = D.agentLead;
+let agentMounted = false;
+async function mountAgent() {
+  if (agentMounted) return; agentMounted = true; $("agentPanel").classList.remove("hidden");
+  const cfg = await api("GET", "/api/v1/settings/mcp-tokens").catch(() => ({ mcpEnabled: false, mcpEndpoint: null }));
+  mountAgentPanel($("agentPanel"), {
+    endpoint: cfg.mcpEndpoint, enabled: !!cfg.mcpEnabled, strings: D, fmtDate: (iso) => fmtDate(iso),
+    api: {
+      create: async () => { const r = await api("POST", "/api/v1/settings/mcp-tokens", { name: "Mi agente · panel", scopes: ["read:portfolio", "quote", "propose"] }); loadMcpTokens(); return { secret: r.secret, expiresAt: r.expiresAt }; },
+      test: (token) => api("POST", "/api/v1/settings/mcp-test", { token }),
+    },
+  });
+}
+function showDemoBanner(demo: { expiresAt: string } | null) {
+  const on = !!demo; $("demoBanner").classList.toggle("hidden", !on);
+  if (!demo) return;
+  $("demoTag").textContent = D.demoBanner;
+  $("demoBody").textContent = D.demoBannerBody + " " + D.demoExpires(Math.max(1, Math.ceil((new Date(demo.expiresAt).getTime() - Date.now()) / 3600000)));
+  $("demoLeave").textContent = D.demoLeave;
+}
+$("demoLeave").addEventListener("click", () => $("logout").click());
+
+function showApp(email: string, demo: { expiresAt: string } | null = null) {
+  showDemoBanner(demo);
+  $("chips").classList.remove("hidden"); $("tourBtn").classList.remove("hidden");
+  mountAgent();
+  if (!tourSeen(localStorage)) setTimeout(() => tour.start(), 700);
   $("who").textContent = email;
   $("logout").classList.remove("hidden");
   $("authPanel").classList.add("hidden");
@@ -730,6 +771,13 @@ on("login", "click", busy($("login") as HTMLButtonElement, S.loggingIn, async ()
     csrf = j.csrfToken;
     setMsg(msg, "", true);
     showApp(j.email);
+  } catch (e: any) { setMsg(msg, e.message); }
+}));
+on("demoStart", "click", busy($("demoStart") as HTMLButtonElement, D.demoCtaBusy, async () => {
+  const msg = $("authMsg");
+  try {
+    const j = await api("POST", "/api/v1/demo/session");
+    csrf = j.csrfToken; setMsg(msg, "", true); showApp(j.email, j.demo);
   } catch (e: any) { setMsg(msg, e.message); }
 }));
 on("logout", "click", async () => {
@@ -775,5 +823,9 @@ renderTicker(null);
 renderPortfolio(null);
 renderHistory([]);
 api("GET", "/api/v1/me")
-  .then((j) => { csrf = j.csrfToken; showApp(j.email); })
+  .then((j) => { csrf = j.csrfToken; showApp(j.email, j.demo); })
   .catch(() => {});
+fetch(API + "/health").then((r) => r.json()).then((h) => {
+  if (!h.demoModeEnabled) return;
+  $("demoStart").textContent = D.demoCta; $("demoHint").textContent = D.demoCtaHint; $("demoBox").classList.remove("hidden");
+}).catch(() => {});

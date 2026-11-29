@@ -17,8 +17,10 @@
     <nav class="tickers" id="ticker" data-i18n-aria="tickerAria" aria-label="Precios en vivo de Jupiter"></nav>
     <div class="mktstate"><span class="mdot" id="liveDot"></span><span id="liveState" data-i18n="livePrices">Precios en vivo · Jupiter</span></div>
     <span class="paper" title="Ejecución simulada sobre un ledger demo. Los precios son reales, de Jupiter."><span data-i18n="paperBadge">Paper · sin plata real</span></span>
-    <div class="account"><button id="langBtn" class="linklike" type="button" aria-label="Language / Idioma">EN</button><span id="who"></span><button id="logout" class="linklike hidden" data-i18n="logout">Salir</button></div>
+    <div class="account"><button id="langBtn" class="linklike" type="button" aria-label="Language / Idioma">EN</button><button id="tourBtn" class="linklike hidden" type="button"></button><span id="who"></span><button id="logout" class="linklike hidden" data-i18n="logout">Salir</button></div>
   </header>
+
+  <div id="demoBanner" class="demo-banner hidden" role="status"><b class="demo-tag" id="demoTag"></b><span id="demoBody"></span><button id="demoLeave" class="linklike" type="button"></button></div>
 
   <div class="main">
     <section class="thread" aria-label="Conversación con el agente">
@@ -34,6 +36,7 @@
             <button id="login" class="btn-light" data-i18n="login">Entrar</button>
             <button id="reg" class="btn-ghost" data-i18n="register">Crear cuenta</button>
           </div>
+          <div id="demoBox" class="demo-box hidden"><button id="demoStart" class="btn-lime" type="button"></button><p class="rail-note" id="demoHint"></p></div>
           <p id="authMsg" class="form-msg" role="status"></p>
         </div>
 
@@ -41,6 +44,7 @@
         <div id="card"></div>
 
         <div class="composer" id="appComposer">
+          <div id="chips" class="chips hidden" role="group"></div>
           <div class="quick" data-i18n-aria="quickAmounts" aria-label="Montos rápidos">
             <button type="button" data-amt="5">US$ 5</button>
             <button type="button" data-amt="10">US$ 10</button>
@@ -112,6 +116,14 @@
         <div id="watchlist"></div>
         <div id="assetDetail" class="hidden" aria-live="polite"></div>
       </div>
+
+      <section class="rsec agent-panel hidden" id="agentPanel" aria-labelledby="agentTitle">
+        <h2 id="agentTitle"></h2>
+        <p class="rail-note" id="agentLead"></p>
+        <button type="button" class="btn-ghost wide" data-agent-create></button>
+        <p class="rail-note agent-status" data-agent-status role="status"></p>
+        <div data-agent-out hidden></div>
+      </section>
 
       <div class="rsec" id="mcpSettings">
         <div class="rlabel">Agentes externos (MCP)</div>
