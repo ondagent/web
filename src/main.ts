@@ -656,16 +656,16 @@ async function loadMcpTokens() {
   try {
     const r = await api("GET", "/api/v1/settings/mcp-tokens");
     $("mcpEndpoint").innerHTML = r.mcpEnabled && r.mcpEndpoint ? `Endpoint MCP: <code>${esc(r.mcpEndpoint)}</code><br>Config en el cliente: <code>Authorization: Bearer &lt;token&gt;</code>` : "El servidor MCP está apagado en este entorno (MCP_ENABLED=false). Podés crear tokens, pero ningún agente los va a poder usar hasta prender el flag.";
-    const items = r.items || [];
+    const items = [...(r.items || []), ...(r.grants || []).map((g: any) => ({ ...g, oauth: true }))];
     box.innerHTML = items.length ? items.map((x: any) => `
       <div class="mcp-row">
-        <span class="mcp-name">${esc(x.name)}</span>
+        <span class="mcp-name">${esc(x.name)}${x.oauth ? " · OAuth" : ""}</span>
         <span class="mcp-meta">Scopes: ${esc((x.scopes || []).join(", ") || "—")}<br>Creado: ${fmtDate(x.createdAt)} · Vence: ${fmtDate(x.expiresAt)} · Último uso: ${fmtDate(x.lastUsedAt)}${x.revokedAt ? `<br>Revocado: ${fmtDate(x.revokedAt)}` : ""}</span>
-        ${x.revokedAt ? "" : `<button type="button" class="linklike danger mcp-revoke" data-revoke="${esc(x.id)}">Revocar</button>`}
+        ${x.revokedAt ? "" : `<button type="button" class="linklike danger mcp-revoke" data-revoke="${esc(x.id)}" data-oauth="${x.oauth ? "1" : ""}">Revocar</button>`}
       </div>`).join("") : `<div class="empty-hist">Todavía no creaste tokens MCP.</div>`;
     box.querySelectorAll("[data-revoke]").forEach((b) => b.addEventListener("click", async () => {
       const btn = b as HTMLButtonElement; btn.disabled = true; btn.textContent = "Revocando…";
-      try { await api("DELETE", `/api/v1/settings/mcp-tokens/${btn.getAttribute("data-revoke")}`); await loadMcpTokens(); addMsg("bot", "Token MCP revocado. Las confirmations pendientes creadas bajo ese token vencieron."); }
+      try { await api("DELETE", `/api/v1/settings/${btn.getAttribute("data-oauth") ? "mcp-grants" : "mcp-tokens"}/${btn.getAttribute("data-revoke")}`); await loadMcpTokens(); addMsg("bot", "Token MCP revocado. Las confirmations pendientes creadas bajo ese token vencieron."); }
       catch (e: any) { addMsg("err", e.message); btn.disabled = false; btn.textContent = "Revocar"; }
     }));
   } catch { box.innerHTML = `<div class="empty-hist">Entrá para gestionar tokens MCP.</div>`; }
