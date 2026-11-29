@@ -4,6 +4,7 @@ import { mountPrivyIfEnabled } from "./privy";
 import { DES, DEN } from "./demo-i18n";
 import { createTour, tourSeen } from "./tour";
 import { mountAgentPanel } from "./agent-panel";
+import { mountPaperPlan, planCheckText, planErrorText } from "./paper-plan";
 const D = IS_EN ? DEN : DES;
 const API = import.meta.env.VITE_API_URL ?? "";
 document.documentElement.lang = IS_EN ? "en" : "es";
@@ -17,6 +18,7 @@ const on = (id: string, ev: string, fn: (e: Event) => void) => $(id).addEventLis
 const connectedWallet = mountWalletPanel(API);
 const privyWallet = mountPrivyIfEnabled($("connectedWallet"));
 let csrf = "";
+let paperPlanVersion: unknown;
 let portfolio: any = null;
 let pricesTimer: any = null;
 let countdown: any = null;
@@ -72,7 +74,7 @@ async function api(method: string, path: string, body?: any) {
     body: body ? JSON.stringify(body) : undefined,
   });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error?.message || r.statusText);
+  if (!r.ok) throw Object.assign(new Error(j.error?.message || r.statusText), { code: j.error?.code, details: j.error?.details });
   return j;
 }
 
@@ -349,13 +351,15 @@ function showCard(c: any, originalText: string) {
   const human = NAMES[c.symbol] || c.human || c.symbol;
   const isSell = c.side === "sell";
   const usd = Number(c.amountUsd);
-  const price = usd / Math.max(parseAmt(c.quotedOut), 1e-12);
+  const price = isSell && c.quoteIn ? parseAmt(c.quotedOut) / Math.max(parseAmt(c.quoteIn), 1e-12) : usd / Math.max(parseAmt(c.quotedOut), 1e-12);
   const quoteId = String(c.id).slice(0, 8);
+  const cashAfter = c.planCheck?.cashAfterUsdc != null ? Number(c.planCheck.cashAfterUsdc)
+    : portfolio ? Math.max(0, (portfolio.paperUsdc || 0) - usd) : null;
   const inPanel = isSell
-    ? { side: S.youSell, amt: amountHtml(c.quotedOut, c.symbol), sym: c.symbol, sub: S.perUnitLive(c.symbol, fmtNum(price)) }
-    : { side: S.youInvest, amt: amountHtml(String(usd), "USDC"), sym: "USDC", sub: portfolio ? S.balanceAfter(fmtUsd(Math.max(0, (portfolio.paperUsdc || 0) - usd))) : S.paperUsdc };
+    ? { side: S.youSell, amt: amountHtml(c.quoteIn ?? c.quotedOut, c.symbol), sym: c.symbol, sub: S.perUnitLive(c.symbol, fmtNum(price)) }
+    : { side: S.youInvest, amt: amountHtml(String(usd), "USDC"), sym: "USDC", sub: cashAfter === null ? S.paperUsdc : S.balanceAfter(fmtUsd(cashAfter)) };
   const outPanel = isSell
-    ? { side: S.youReceive, amt: amountHtml(String(usd), "USDC"), sym: "USDC", sub: S.creditedOnSign }
+    ? { side: S.youReceive, amt: amountHtml(c.quoteIn ? c.quotedOut : String(usd), "USDC"), sym: "USDC", sub: S.creditedOnSign }
     : { side: S.youReceive, amt: amountHtml(c.quotedOut, c.symbol), sym: c.symbol, sub: S.perUnitLive(c.symbol, fmtNum(price)) };
   const minSym = isSell ? "USDC" : c.symbol;
 
@@ -377,6 +381,7 @@ function showCard(c: any, originalText: string) {
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 5-3.2 8.2-7 10-3.8-1.8-7-5-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg>
       <span>${esc(S.guaranteedMin(fmtAmt(c.minOut), minSym))}</span>
     </div>
+    ${c.planCheck ? `<p class="plan-check">${esc(planCheckText(c.planCheck, IS_EN, LOCALE))}</p>` : ""}
     <button type="button" class="details-toggle" id="detToggle" aria-expanded="false">${S.techDetails}
       <svg class="chev" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>
     </button>
@@ -432,7 +437,7 @@ function showCard(c: any, originalText: string) {
       q("#slide")?.classList.remove("done", "signing");
       const l2 = q("#slideLbl"); if (l2) l2.textContent = S.slideToSign;
       resetSlide();
-      addMsg("err", e.message);
+      addMsg("err", paperPlanVersion === 1 ? planErrorText(e, IS_EN, LOCALE) : e.message);
     }
   };
 
@@ -546,7 +551,10 @@ function showCard(c: any, originalText: string) {
       tick();
       countdown = setInterval(tick, 250);
     })
-    .catch((e: any) => addMsg("err", e.message));
+    .catch((e: any) => {
+      if (paperPlanVersion === 1 && e.code === "QUOTE_EXPIRED") showExpired(c, originalText, true);
+      else addMsg("err", paperPlanVersion === 1 ? planErrorText(e, IS_EN, LOCALE) : e.message);
+    });
 }
 
 function showExpired(c: any, originalText: string, alreadyClosed: boolean) {
@@ -614,7 +622,10 @@ async function sendChat(text: string) {
   addMsg("me", m);
   const typing = addTyping();
   try {
-    const r = await api("POST", "/api/v1/chat/message", { message: m });
+    const body = paperPlanVersion === 1
+      ? { message: m, requestId: Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join("") }
+      : { message: m };
+    const r = await api("POST", "/api/v1/chat/message", body);
     typing.remove();
     if (r.reply) addMsg("bot", localizeServerReply(r.reply));
     if (r.assetSheet) { await openAssetDetail(r.assetSheet); $("assetDetail").scrollIntoView({ block: "nearest", behavior: "smooth" }); }
@@ -622,7 +633,7 @@ async function sendChat(text: string) {
     else if (r.portfolio) { renderPortfolio(r.portfolio); await refresh(); }
   } catch (e: any) {
     typing.remove();
-    addMsg("err", e.message === "Failed to fetch" ? S.connError : e.message);
+    addMsg("err", e.message === "Failed to fetch" ? S.connError : paperPlanVersion === 1 ? planErrorText(e, IS_EN, LOCALE) : e.message);
   }
 }
 
@@ -689,8 +700,7 @@ async function openDeepLinkConfirmation() {
   try {
     await api("GET", "/api/v1/me");
     const c = await api("GET", `/api/v1/confirmations/${cid}`);
-    const dec = NAMES[c.symbol] ? 8 : 8;
-    showCard({ id: c.id, symbol: c.symbol, side: c.side || "buy", human: NAMES[c.symbol] || c.symbol, amountUsd: c.amountUsd, quotedOut: c.quotedOut, minOut: c.minOut, slippageBps: c.slippageBps, priceImpactPct: c.priceImpactPct, expiresAt: c.expiresAt, mode: c.mode || "paper" }, `Confirmación MCP ${cid}`);
+    showCard({ ...c, side: c.side || "buy", human: NAMES[c.symbol] || c.symbol, quotedOut: c.quoteOut ?? c.quotedOut, minOut: c.quoteMinOut ?? c.minOut, mode: c.mode || "paper" }, `Confirmación MCP ${cid}`);
     addMsg("bot", "Te prepararon esta compra desde tu agente externo. Revisala acá: recién firma o rechaza en Onda.");
   } catch (e: any) { addMsg("err", "No pude abrir esa confirmación desde el link. Entrá y fijate tu historial: " + e.message); }
 }
@@ -727,7 +737,9 @@ function showDemoBanner(demo: { expiresAt: string } | null) {
 }
 $("demoLeave").addEventListener("click", () => $("logout").click());
 
-function showApp(email: string, demo: { expiresAt: string } | null = null) {
+function showApp(email: string, demo: { expiresAt: string } | null = null, planVersion?: unknown) {
+  paperPlanVersion = planVersion;
+  mountPaperPlan($("paperPlanTrigger") as HTMLButtonElement, planVersion, api, IS_EN, LOCALE);
   showDemoBanner(demo);
   $("chips").classList.remove("hidden"); $("tourBtn").classList.remove("hidden");
   mountAgent();
@@ -765,7 +777,7 @@ on("login", "click", busy($("login") as HTMLButtonElement, S.loggingIn, async ()
     const j = await api("POST", "/api/v1/auth/login", { email: ($("email") as HTMLInputElement).value, password: ($("pass") as HTMLInputElement).value });
     csrf = j.csrfToken;
     setMsg(msg, "", true);
-    showApp(j.email);
+    showApp(j.email, null, j.paperPlanVersion);
   } catch (e: any) { setMsg(msg, e.message); }
 }));
 on("demoStart", "click", busy($("demoStart") as HTMLButtonElement, D.demoCtaBusy, async () => {
@@ -818,7 +830,7 @@ renderTicker(null);
 renderPortfolio(null);
 renderHistory([]);
 api("GET", "/api/v1/me")
-  .then((j) => { csrf = j.csrfToken; showApp(j.email, j.demo); })
+  .then((j) => { csrf = j.csrfToken; showApp(j.email, j.demo, j.paperPlanVersion); })
   .catch(() => {});
 fetch(API + "/health").then((r) => r.json()).then((h) => {
   if (!h.demoModeEnabled) return;
