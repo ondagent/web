@@ -80,5 +80,11 @@ export function mountWalletPanel(api: string) {
   select.addEventListener("change", () => wallet.setNetwork(select.value === "devnet" ? "devnet" : "mainnet"));
   window.addEventListener("pagehide", wallet.clear);
 
-  return { show: () => panel.classList.remove("hidden"), disconnect: wallet.disconnect };
+  return {
+    show: () => panel.classList.remove("hidden"),
+    disconnect: wallet.disconnect,
+    address: wallet.address,
+    sign: wallet.sign,
+    solAtomic: wallet.solAtomic,
+  };
 }

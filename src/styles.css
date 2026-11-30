@@ -465,3 +465,18 @@ button.posrow:hover{background:var(--panel)}
 .plan-trigger{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px;margin-bottom:12px;padding:0 12px;border:1px solid var(--line2);border-radius:10px;background:var(--panel2);font-weight:600;text-align:left}
 .plan-trigger::after{content:"";width:6px;height:6px;border-top:1.5px solid var(--muted);border-right:1.5px solid var(--muted);transform:rotate(45deg);margin-right:3px}
 .plan-trigger:hover{border-color:var(--lime)}
+
+/* Compra real: gas en SOL y comprobante on-chain (v0.14.0) */
+.sol-warn {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(232, 185, 62, 0.45);
+  background: rgba(232, 185, 62, 0.12);
+  color: var(--fg, inherit);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.receipt.chain .checkic { background: var(--green); }
+.receipt.chain.pending .rhead .ttl { opacity: 0.85; }
+.receipt.chain a { color: inherit; text-decoration: underline; word-break: break-all; }

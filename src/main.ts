@@ -6,6 +6,7 @@ import { createTour, tourSeen } from "./tour";
 import { mountAgentPanel } from "./agent-panel";
 import { mountChatWorkspace } from "./chat-workspace";
 import { mountPlanPage, mountPlanUnavailable, planCheckText, planErrorText, planTriggerLabel } from "./paper-plan";
+import { SigningError, loadWeb3Codec, signAndSubmit } from "./signed-execution";
 const D = IS_EN ? DEN : DES;
 const API = import.meta.env.VITE_API_URL ?? "";
 document.documentElement.lang = IS_EN ? "en" : "es";
@@ -88,6 +89,36 @@ function esc(t: string) {
 function mark(sym: string, cls = "") {
   const [letter, kind] = MARK[sym] || [sym.slice(0, 1), "spy"];
   return `<span class="tlogo ${kind} ${cls}">${letter}</span>`;
+}
+
+const lamportsToSol = (n: number) => n / 1e9;
+const trimAmount = (s: string) => s.replace(/([.,]\d*?)0+$/, "$1").replace(/[.,]$/, "");
+const solText = (n: number) => n.toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 9 });
+
+/* ---------- gas: lo que la wallet paga en SOL antes de firmar ---------- */
+function gasHtml(c: any): string {
+  const gas = c.gas;
+  if (!gas || typeof gas.totalLamports !== "number") return "";
+  const sol = lamportsToSol(gas.totalLamports);
+  const payer = gas.paidByTaker ? S.gasYouPay : S.gasSponsored;
+  return `<div class="drow"><span class="k">${S.gasLabel}</span><span class="v num">${esc(S.gasEstimate(solText(sol)))} · ${esc(payer)}</span></div>`
+    + (c.walletAddress ? `<div class="drow"><span class="k">${S.walletPublicAddress}</span><span class="v num">${esc(shortAddress(c.walletAddress))}</span></div>` : "");
+}
+
+function shortAddress(address: string): string {
+  return address.length > 10 ? `${address.slice(0, 4)}…${address.slice(-4)}` : address;
+}
+
+/** Warns about missing SOL before the user signs anything. */
+function solWarningHtml(c: any): string {
+  const gas = c.gas;
+  if (c.mode !== "real" || !gas || typeof gas.totalLamports !== "number") return "";
+  const solBal = connectedWallet.solAtomic();
+  if (solBal == null) return `<p class="sol-warn">${esc(S.solUnknown)}</p>`;
+  const held = Number(solBal);
+  const need = lamportsToSol(gas.totalLamports);
+  if (!Number.isFinite(held) || held >= need) return "";
+  return `<p class="sol-warn">${esc(S.solShort(solText(need)))}</p>`;
 }
 
 function addPrompts(items: Array<{ label: string; ask?: string; amtSym?: [number, string] }>) {
@@ -378,8 +409,10 @@ function showCard(c: any, originalText: string) {
       <div class="drow"><span class="k">${S.route}</span><span class="v">${isSell ? `${c.symbol} → USDC` : `USDC → ${c.symbol}`} · Jupiter</span></div>
       <div class="drow"><span class="k">${S.impliedPrice}</span><span class="v num">US$ ${fmtNum(price)} / ${c.symbol}</span></div>
       <div class="drow"><span class="k">${S.quote}</span><span class="v num">#${esc(quoteId)}</span></div>
-      <div class="drow"><span class="k">${S.mode}</span><span class="v">${S.modePaper}</span></div>
+      <div class="drow"><span class="k">${S.mode}</span><span class="v">${c.mode === "real" ? S.modeReal : S.modePaper}</span></div>
+      ${gasHtml(c)}
     </div>
+    ${solWarningHtml(c)}
     <div id="signZone">
       <div class="slide" id="slide">
         <div class="fill" id="slideFill"></div>
@@ -412,7 +445,22 @@ function showCard(c: any, originalText: string) {
     const lbl = q("#slideLbl"); if (lbl) lbl.textContent = S.signing;
     try {
       const r = await api("POST", `/api/v1/confirmations/${c.id}/confirm`);
-      if (r.status === "executed") {
+      if (r.status === "awaiting_signature") {
+        const lbl2 = q("#slideLbl"); if (lbl2) lbl2.textContent = S.signingInPhantom;
+        const codec = await loadWeb3Codec();
+        const result = await signAndSubmit(c.id, r.signing, {
+          address: () => connectedWallet.address(),
+          sign: (tx: unknown) => connectedWallet.sign(tx),
+        }, codec, (id, signedTransaction) => api("POST", `/api/v1/confirmations/${id}/submit`, { signedTransaction }));
+        if (result.status === "executed") {
+          showReceipt(c, result);
+        } else if (result.status === "executing") {
+          showProcessing(c, result);
+        } else {
+          $("card").innerHTML = "";
+          addMsg("err", localizeServerMessage(result.message || "") || S.stateFallback(result.status));
+        }
+      } else if (r.status === "executed") {
         showReceipt(c, r);
       } else {
         $("card").innerHTML = "";
@@ -424,7 +472,8 @@ function showCard(c: any, originalText: string) {
       q("#slide")?.classList.remove("done", "signing");
       const l2 = q("#slideLbl"); if (l2) l2.textContent = S.slideToSign;
       resetSlide();
-      addMsg("err", paperPlanVersion === 1 ? planErrorText(e, IS_EN, LOCALE) : e.message);
+      if (e instanceof SigningError) addMsg("err", `${e.message} ${S.signedNoSend}`);
+      else addMsg("err", paperPlanVersion === 1 ? planErrorText(e, IS_EN, LOCALE) : e.message);
     }
   };
 
@@ -573,6 +622,7 @@ function showExpired(c: any, originalText: string, alreadyClosed: boolean) {
 }
 
 function showReceipt(c: any, r: any) {
+  if (r?.receipt?.signature) { showChainReceipt(c, r.receipt); return; }
   const isSell = c.side === "sell";
   const when = new Date().toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" });
   const price = Number(c.amountUsd) / Math.max(parseAmt(c.quotedOut), 1e-12);
@@ -600,6 +650,61 @@ function showReceipt(c: any, r: any) {
     { label: S.followPortfolio, ask: S.askPortfolio },
   ]);
   $("card").appendChild(follow);
+}
+
+/** On-chain receipt: signature, explorer link by network, executed amount and the resulting balance. */
+function showChainReceipt(c: any, receipt: any) {
+  const decimals = 8;
+  const executed = Number(receipt.actualOutAtomic ?? 0) / 10 ** decimals;
+  const after = receipt.outputBalanceAtomic != null ? Number(receipt.outputBalanceAtomic) / 10 ** decimals : null;
+  const feeSol = typeof receipt.feeLamports === "number" ? lamportsToSol(receipt.feeLamports) : null;
+  const when = new Date().toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" });
+  const link = receipt.explorerUrl
+    ? `<div class="drow"><span class="k">${S.receiptExplorer}</span><span class="v"><a href="${esc(receipt.explorerUrl)}" target="_blank" rel="noopener noreferrer">${esc(shortAddress(String(receipt.signature)))}</a></span></div>`
+    : "";
+  $("card").innerHTML = `
+  <div class="receipt chain" role="status">
+    <div class="rhead">
+      <span class="checkic"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg></span>
+      <span class="ttl">${S.receiptChainBuy}</span>
+      <span class="when num">${esc(S.todayAt(when))}</span>
+    </div>
+    <div class="ramt num">+${esc(trimAmount(fmtNum(executed, decimals)))} <span class="unit">${esc(c.symbol)}</span></div>
+    <div class="rsub">${esc(S.receiptWalletLine(c.symbol))}</div>
+    <div class="details always">
+      <div class="drow"><span class="k">${S.receiptExecuted}</span><span class="v num">${esc(fmtNum(executed, decimals))} ${esc(c.symbol)}</span></div>
+      <div class="drow"><span class="k">${S.receiptWalletBalance}</span><span class="v num">${after == null ? "—" : `${esc(fmtNum(after, decimals))} ${esc(c.symbol)}`}</span></div>
+      <div class="drow"><span class="k">${S.quote === "Quote" ? "Guaranteed minimum" : "Mínimo garantizado"}</span><span class="v num">${esc(S.minMet(fmtAmt(c.minOut), c.symbol))}</span></div>
+      <div class="drow"><span class="k">${S.receiptFee}</span><span class="v num">${feeSol == null ? "—" : esc(S.gasEstimate(solText(feeSol)))}</span></div>
+      <div class="drow"><span class="k">${S.receiptFinality}</span><span class="v">${esc(String(receipt.finality || "finalized"))}</span></div>
+      ${link}
+      <div class="drow"><span class="k">${S.quote}</span><span class="v num">#${esc(String(c.id).slice(0, 8))}</span></div>
+    </div>
+  </div>`;
+  $("card").querySelector(".receipt")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  const follow = addPrompts([
+    { label: S.followValue(c.symbol), ask: S.askBalance },
+    { label: S.followBuyMore(c.symbol), amtSym: [5, c.symbol] },
+    { label: S.followPortfolio, ask: S.askPortfolio },
+  ]);
+  $("card").appendChild(follow);
+}
+
+/** Submitted but not finalized yet: show the signature, never claim success. */
+function showProcessing(c: any, r: any) {
+  const signature = String(r?.receipt?.signature ?? "");
+  const link = r?.receipt?.explorerUrl
+    ? `<a href="${esc(r.receipt.explorerUrl)}" target="_blank" rel="noopener noreferrer">${esc(shortAddress(signature))}</a>`
+    : esc(shortAddress(signature));
+  $("card").innerHTML = `
+  <div class="receipt chain pending" role="status">
+    <div class="rhead"><span class="ttl">${S.receiptProcessing}</span></div>
+    <div class="rsub">${esc(S.receiptProcessingBody)}</div>
+    <div class="details always">
+      <div class="drow"><span class="k">${S.receiptExplorer}</span><span class="v">${link}</span></div>
+      <div class="drow"><span class="k">${S.quote}</span><span class="v num">#${esc(String(c.id).slice(0, 8))}</span></div>
+    </div>
+  </div>`;
 }
 
 /* ---------- chat ---------- */
