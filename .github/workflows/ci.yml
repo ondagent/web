@@ -52,7 +52,7 @@ jobs:
           name: onda-web-dist-${{ github.sha }}
           path: ${{ runner.temp }}/onda-web-release/
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 90
           compression-level: 0
       - name: Record release evidence
         env:
@@ -60,7 +60,7 @@ jobs:
         run: |
           {
             printf '### Web release artifact\n\n'
-            printf '[Download (30 days)](%s) · [run and timing](%s/%s/actions/runs/%s/attempts/%s)\n\n' \
+            printf '[Download (90 days)](%s) · [run and timing](%s/%s/actions/runs/%s/attempts/%s)\n\n' \
               "$ARTIFACT_URL" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
             printf '```json\n'
             cat "$RUNNER_TEMP/onda-web-release/metadata.json"
