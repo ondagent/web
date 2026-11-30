@@ -6,11 +6,13 @@ const target =
 
 const apiRoutes = ["/api", "/mcp", "/oauth", "/.well-known", "/health"];
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  envDir: mode === "release" ? false : undefined,
+  envPrefix: mode === "release" ? [] : "VITE_",
   server: {
     port: 5173,
     proxy: Object.fromEntries(
       apiRoutes.map((route) => [route, { target, changeOrigin: true }]),
     ),
   },
-});
+}));
