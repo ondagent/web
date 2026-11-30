@@ -40,24 +40,41 @@
           <p id="authMsg" class="form-msg" role="status"></p>
         </div>
 
-        <div class="msgs" id="chat" aria-live="polite"></div>
-        <div id="card"></div>
+        <div class="workspace-tabs hidden" id="workspaceTabs" role="tablist" aria-label="Vista del agente" data-i18n-aria="workspaceTabs">
+          <button type="button" id="overviewTab" role="tab" aria-selected="true" aria-controls="overviewPanel" data-i18n="overviewTab">Inicio</button>
+          <button type="button" id="conversationTab" role="tab" aria-selected="false" aria-controls="conversationPanel" tabindex="-1" data-i18n="conversationTab">Chat</button>
+        </div>
 
-        <div class="composer" id="appComposer">
-          <div id="chips" class="chips hidden" role="group"></div>
-          <div class="quick" data-i18n-aria="quickAmounts" aria-label="Montos rápidos">
-            <button type="button" data-amt="5">US$ 5</button>
-            <button type="button" data-amt="10">US$ 10</button>
-            <button type="button" data-amt="25">US$ 25</button>
+        <div class="workspace-panel" id="overviewPanel" role="tabpanel" aria-labelledby="overviewTab">
+          <div class="conversation" id="conversation">
+            <div class="conversation-body" id="conversationBody">
+              <div class="msgs" id="chat" role="log" aria-label="Mensajes del chat" data-i18n-aria="chatLog" aria-live="polite"></div>
+              <div id="card"></div>
+            </div>
+            <div class="composer" id="appComposer">
+              <div id="chips" class="chips hidden" role="group"></div>
+              <div class="quick" data-i18n-aria="quickAmounts" aria-label="Montos rápidos">
+                <button type="button" data-amt="5">US$ 5</button>
+                <button type="button" data-amt="10">US$ 10</button>
+                <button type="button" data-amt="25">US$ 25</button>
+              </div>
+              <label class="conversation-label" for="msg" data-i18n="messageLabel">Tu mensaje</label>
+              <div class="inrow">
+                <textarea id="msg" rows="1" placeholder="Pedile algo a tu agente…" data-i18n-ph="composerPh" autocomplete="off" aria-label="Tu mensaje" data-i18n-aria="messageLabel"></textarea>
+                <button type="button" id="send" class="send" aria-label="Enviar" data-i18n-aria="sendMessage">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5m0 0l-6 6m6-6l6 6"/></svg>
+                </button>
+              </div>
+              <div class="hint" data-i18n="composerHint">El agente propone y vos firmás. Nada se ejecuta sin tu gesto. Tope paper: US$ 25 por propuesta · US$ 50 por día.</div>
+              <p id="chatMsg" class="form-msg" role="status"></p>
+            </div>
           </div>
-          <div class="inrow">
-            <textarea id="msg" rows="1" placeholder="Pedile algo a tu agente…" data-i18n-ph="composerPh" autocomplete="off" aria-label="Tu orden para el agente"></textarea>
-            <button id="send" class="send" aria-label="Enviar">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5m0 0l-6 6m6-6l6 6"/></svg>
-            </button>
-          </div>
-          <div class="hint" data-i18n="composerHint">El agente propone y vos firmás. Nada se ejecuta sin tu gesto. Tope paper: US$ 25 por propuesta · US$ 50 por día.</div>
-          <p id="chatMsg" class="form-msg" role="status"></p>
+        </div>
+        <div class="workspace-panel chat-panel" id="conversationPanel" role="tabpanel" aria-labelledby="conversationTab" hidden>
+          <header class="conversation-header">
+            <h1 data-i18n="conversationTitle">Conversación con Onda</h1>
+            <p data-i18n="conversationIntro">Consultá tu saldo, revisá tu cartera paper o pedí una cotización.</p>
+          </header>
         </div>
       </div>
     </section>

@@ -4,6 +4,7 @@ import { mountPrivyIfEnabled } from "./privy";
 import { DES, DEN } from "./demo-i18n";
 import { createTour, tourSeen } from "./tour";
 import { mountAgentPanel } from "./agent-panel";
+import { mountChatWorkspace } from "./chat-workspace";
 import { mountPlanPage, mountPlanUnavailable, planCheckText, planErrorText, planTriggerLabel } from "./paper-plan";
 const D = IS_EN ? DEN : DES;
 const API = import.meta.env.VITE_API_URL ?? "";
@@ -15,6 +16,8 @@ document.querySelectorAll<HTMLElement>("[data-i18n-aria]").forEach((el) => { con
 { const lb = document.getElementById("langBtn"); if (lb) { lb.textContent = IS_EN ? "ES" : "EN"; lb.addEventListener("click", () => setLang(IS_EN ? "es" : "en")); } }
 const $ = (id: string) => document.getElementById(id)!;
 const on = (id: string, ev: string, fn: (e: Event) => void) => $(id).addEventListener(ev, fn);
+const chatWorkspace = mountChatWorkspace($("appShell"), S, sendChat);
+const { addMsg, addTyping } = chatWorkspace;
 const connectedWallet = mountWalletPanel(API);
 const privyWallet = mountPrivyIfEnabled($("connectedWallet"));
 let csrf = "";
@@ -87,22 +90,6 @@ function mark(sym: string, cls = "") {
   return `<span class="tlogo ${kind} ${cls}">${letter}</span>`;
 }
 
-function addMsg(kind: "me" | "bot" | "err", text: string) {
-  const d = document.createElement("div");
-  d.className = "msg " + kind;
-  d.innerHTML = `<p>${esc(text)}</p>`;
-  $("chat").appendChild(d);
-  d.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  return d;
-}
-function addTyping() {
-  const d = document.createElement("div");
-  d.className = "msg bot typing";
-  d.innerHTML = `<p><i></i><i></i><i></i>${S.typing}</p>`;
-  $("chat").appendChild(d);
-  d.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  return d;
-}
 function addPrompts(items: Array<{ label: string; ask?: string; amtSym?: [number, string] }>) {
   const wrap = document.createElement("div");
   wrap.className = "prompts";
@@ -618,7 +605,8 @@ function showReceipt(c: any, r: any) {
 /* ---------- chat ---------- */
 async function sendChat(text: string) {
   const m = text.trim();
-  if (!m) return;
+  if (!m || !chatWorkspace.canSend()) return;
+  const finish = chatWorkspace.beginSend();
   addMsg("me", m);
   const typing = addTyping();
   try {
@@ -634,6 +622,8 @@ async function sendChat(text: string) {
   } catch (e: any) {
     typing.remove();
     addMsg("err", e.message === "Failed to fetch" ? S.connError : paperPlanVersion === 1 ? planErrorText(e, IS_EN, LOCALE) : e.message);
+  } finally {
+    finish();
   }
 }
 
@@ -649,6 +639,7 @@ function greetEmpty() {
   if (!portfolio.positions?.length && bal > 0) {
     addMsg("bot", S.greetFunded(fmtUsd(bal)));
     const watch = document.createElement("div");
+    watch.className = "conversation-watch";
     const prices = portfolio.prices || {};
     watch.innerHTML = `<div class="rlabel" style="margin:12px 0 2px">${S.watchTitle}</div><div class="watch">${Object.keys(NAMES).map((s) => {
       const price = prices[MINTS[s]];
@@ -750,6 +741,7 @@ function showApp(email: string, demo: { expiresAt: string } | null = null, planV
     planTrigger.addEventListener("click", () => location.assign("/plan"));
   }
   showDemoBanner(demo);
+  if (!planRoute) chatWorkspace.showTabs();
   $("chips").classList.remove("hidden"); $("tourBtn").classList.remove("hidden");
   mountAgent();
   if (!tourSeen(localStorage)) setTimeout(() => tour.start(), 700);
@@ -816,17 +808,6 @@ on("dep", "click", busy($("dep") as HTMLButtonElement, S.loading, async () => {
     await refresh();
   } catch (e: any) { addMsg("err", e.message); }
 }));
-on("send", "click", async () => {
-  const input = $("msg") as HTMLTextAreaElement;
-  const v = input.value;
-  input.value = "";
-  input.focus();
-  await sendChat(v);
-});
-$("msg").addEventListener("keydown", (e) => {
-  const ke = e as KeyboardEvent;
-  if (ke.key === "Enter" && !ke.shiftKey) { ke.preventDefault(); $("send").click(); }
-});
 document.querySelectorAll(".quick button").forEach((b) => b.addEventListener("click", () => {
   const amt = b.getAttribute("data-amt");
   const sym = portfolio?.positions?.[0]?.symbol || "SPYx";
