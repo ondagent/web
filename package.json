@@ -1,6 +1,6 @@
 {
   "name": "onda-web",
-  "version": "0.13.1",
+  "version": "0.14.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -39,7 +39,7 @@
   },
   "packageManager": "pnpm@12.11.2",
   "onda": {
-    "apiVersion": "0.13.1",
-    "contract": "https://raw.githubusercontent.com/ondagent/api/v0.13.1/docs/contract/api-contract.json"
+    "apiVersion": "0.14.0",
+    "contract": "https://raw.githubusercontent.com/ondagent/api/v0.14.0/docs/contract/api-contract.json"
   }
 }

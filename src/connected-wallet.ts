@@ -8,6 +8,8 @@ export interface PhantomProvider {
   disconnect(): Promise<void>;
   on(event: WalletEvent, listener: Listener): void;
   off(event: WalletEvent, listener: Listener): void;
+  /** Phantom signs a transaction the app built. Onda never sees the key. */
+  signTransaction?(transaction: unknown): Promise<unknown>;
 }
 export interface BalanceSnapshot {
   address: string;
@@ -141,6 +143,22 @@ export function createConnectedWallet(
       update({ network });
     }
   }
+  /** Hands the transaction to Phantom. The key never leaves the extension. */
+  async function sign(transaction: unknown): Promise<unknown> {
+    const current = connection;
+    if (!current || !current.provider.signTransaction) throw new Error("Phantom no está disponible para firmar");
+    if (!state.address) throw new Error("Conectá Phantom antes de firmar");
+    return current.provider.signTransaction(transaction);
+  }
+
+  function solAtomic(): string | null {
+    return state.snapshot?.balances.find((b) => b.symbol === "SOL")?.amount ?? null;
+  }
+
   render(state);
-  return { connect, disconnect, setNetwork, refresh, clear: () => { detach("idle"); } };
+  return {
+    connect, disconnect, setNetwork, refresh, sign, solAtomic,
+    address: () => state.address,
+    clear: () => { detach("idle"); },
+  };
 }

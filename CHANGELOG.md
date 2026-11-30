@@ -1,12 +1,15 @@
 # Changelog
 
-Release notes for `ondagent/web` (Spanish, the project's working language). **Version: web 0.13.1, targeting api 0.13.1.** The web client shipped together with the API in the original monorepo (`meschinidino/agent-trading`), so release notes up to 0.13.1 are shared: the full list, including the UI work of earlier versions, is in the [`ondagent/api` CHANGELOG](https://github.com/ondagent/api/blob/main/CHANGELOG.md). The two web-specific releases that closed the monorepo era are repeated below.
+Release notes for `ondagent/web` (Spanish, the project's working language). **Version: web 0.14.0, targeting api 0.14.0.** The web client shipped together with the API in the original monorepo (`meschinidino/agent-trading`), so release notes up to 0.13.1 are shared: the full list, including the UI work of earlier versions, is in the [`ondagent/api` CHANGELOG](https://github.com/ondagent/api/blob/main/CHANGELOG.md). The two web-specific releases that closed the monorepo era are repeated below.
 
 ## [Unreleased]
 
+### Added
+- **Compra real firmada en Phantom (v0.14.0):** la tarjeta de confirmación muestra lo que cuesta el gas en SOL, la wallet que firma y un aviso en rojo cuando el saldo de SOL no alcanza para firmar. Con la ejecución real encendida, deslizar para firmar pide la firma a Phantom (`signTransaction` sobre la transacción que armó Onda), envía los bytes firmados a `POST /api/v1/confirmations/{id}/submit` y muestra el comprobante on-chain: monto ejecutado, saldo resultante en la wallet, gas pagado, finalidad y link al explorer de la red. Si el usuario rechaza en Phantom, o la wallet conectada no es la que armó la compra, no se envía nada y se dice explícitamente. La clave privada nunca sale de la extensión. Nuevo módulo `src/signed-execution.ts` con tests propios y un test de contrato que ahora apunta a api 0.14.0.
+
 ### Changed
 - **Repositorio dividido en tres:** la web pasó de `apps/web` a la raíz de `ondagent/web`, con la historia de sus archivos. La versión no cambia (0.13.1).
-- `package.json` declara la API que apunta (`onda.apiVersion` = 0.13.1 y la URL del contrato en el tag `v0.13.1` de `ondagent/api`). Nuevo `pnpm check:contract` (y job de CI) que verifica que cada ruta `/api/v1/…` que llama el código exista en ese contrato.
+- `package.json` declara la API que apunta (`onda.apiVersion` = 0.14.0 y la URL del contrato en el tag `v0.14.0` de `ondagent/api`). Nuevo `pnpm check:contract` (y job de CI) que verifica que cada ruta `/api/v1/…` que llama el código exista en ese contrato.
 - Scripts nuevos: `pnpm typecheck` y `pnpm dev` (antes `pnpm --filter web dev`). El proxy `ONDA_API_TARGET` de `vite.config.ts` no cambia. `docs/dev-setup.md` se movió acá y su camino local en Go apunta ahora al clon de `ondagent/api`.
 - `pnpm-lock.yaml` propio (la web ya no es un workspace) y `pnpm-workspace.yaml` solo con `allowBuilds`.
 - CI propio: typecheck, build, tests (`node --test` con JSDOM) y verificación del contrato. Producción sigue desplegándose desde el monorepo original; la imagen la construye `ondagent/api` con `WEB_REF`.
