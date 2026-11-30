@@ -22,7 +22,7 @@ pnpm dev
 
 Abrí http://localhost:5173. Eso es todo.
 
-La web no tiene `VITE_API_URL`, así que llama a rutas relativas (`/api/v1/...`) y las resuelve contra el mismo origen: el servidor de Vite. `vite.config.ts` reenvía esas rutas a la API pública, que por defecto es `https://onda.wonderfulsky-b50ff12c.eastus.azurecontainerapps.io`.
+Dejá `VITE_API_URL` sin configurar para que la web llame a rutas relativas (`/api/v1/...`) contra el mismo origen: el servidor de Vite. `vite.config.ts` reenvía esas rutas a la API pública, que por defecto es `https://onda.wonderfulsky-b50ff12c.eastus.azurecontainerapps.io`. El [perfil de release](web-release.md) ignora `VITE_*` y siempre usa rutas relativas.
 
 Rutas que se reenvían, y por qué cada una:
 

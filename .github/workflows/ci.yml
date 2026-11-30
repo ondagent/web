@@ -17,7 +17,7 @@ jobs:
   verify:
     name: Typecheck, build, tests and API contract
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,8 +34,35 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
       - name: Build
-        run: pnpm build
+        run: pnpm build:release
       - name: Tests (node:test with JSDOM)
         run: pnpm test
       - name: Check the API paths the web calls against the targeted api contract
         run: pnpm check:contract
+      - name: Package the tested source SHA
+        run: pnpm pack:release "$RUNNER_TEMP/onda-web-release"
+      - name: Install Chromium
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Smoke the archive and rehearse rollback on loopback
+        run: pnpm smoke:release "$RUNNER_TEMP/onda-web-release"
+      - name: Archive the verified Web dist
+        id: archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: onda-web-dist-${{ github.sha }}
+          path: ${{ runner.temp }}/onda-web-release/
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
+      - name: Record release evidence
+        env:
+          ARTIFACT_URL: ${{ steps.archive.outputs.artifact-url }}
+        run: |
+          {
+            printf '### Web release artifact\n\n'
+            printf '[Download (30 days)](%s) · [run and timing](%s/%s/actions/runs/%s/attempts/%s)\n\n' \
+              "$ARTIFACT_URL" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
+            printf '```json\n'
+            cat "$RUNNER_TEMP/onda-web-release/metadata.json"
+            printf '```\n'
+          } >> "$GITHUB_STEP_SUMMARY"
