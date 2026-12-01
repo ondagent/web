@@ -20,6 +20,13 @@ export const signUiOptions = {
 
 // La prueba de posesión firma un mensaje, no una transferencia: el modal tiene
 // que decir exactamente eso para que nadie apruebe algo distinto de lo que lee.
+export const transferUiOptions = {
+  showWalletUIs: true,
+  isCancellable: true,
+  description: "Enviar fondos de prueba en Solana devnet",
+  buttonText: "Aprobar y firmar",
+} as const;
+
 export const challengeUiOptions = {
   showWalletUIs: true,
   isCancellable: true,

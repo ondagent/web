@@ -8,6 +8,7 @@ import { mountChatWorkspace } from "./chat-workspace";
 import { mountPlanPage, mountPlanUnavailable, planCheckText, planErrorText, planTriggerLabel } from "./paper-plan";
 import { mountAccountPanel } from "./account-panel";
 import { mountWalletPanel as mountMiWallet } from "./mi-wallet";
+import { mountSendPanel } from "./enviar";
 import { SigningError, loadWeb3Codec, signAndSubmit } from "./signed-execution";
 const D = IS_EN ? DEN : DES;
 const API = import.meta.env.VITE_API_URL ?? "";
@@ -160,6 +161,82 @@ const miWallet = mountMiWallet($("appShell") as HTMLElement, {
   },
   unbind: async (id) => { await api("DELETE", `/api/v1/wallets/${encodeURIComponent(id)}`); },
 });
+
+// Enviar: POST /transfers arma la confirmación y el gate la presenta, confirma y
+// recibe la firma. Onda nunca firma ni reenvía: un estado incierto se muestra
+// tal cual y el reconciliador del backend lo resuelve.
+const sendPanel = mountSendPanel($("appShell") as HTMLElement, {
+  loading: S.loading,
+  loadError: S.sendLoadError,
+  expired: S.accountExpired,
+  unavailable: S.sendUnavailable,
+  actionFailed: S.walletActionFailed,
+  invalidAddress: S.sendInvalidAddress,
+  invalidAmount: S.sendInvalidAmount,
+  limitNotice: S.accountLimitNotice,
+  limitExceeded: S.sendLimitExceeded,
+  errors: {
+    MINT_NOT_ALLOWED: S.sendErrMint,
+    DESTINATION_NOT_ALLOWED: S.sendErrDestination,
+    DESTINATION_COOLING_DOWN: S.sendErrCooling,
+    PRICE_UNAVAILABLE: S.sendErrPrice,
+    INSUFFICIENT_SOL_FOR_GAS: S.sendNoGas,
+    SIGNED_TRANSACTION_MISMATCH: S.sendErrMismatch,
+    WALLET_MISMATCH: S.sendErrMismatch,
+    QUOTE_EXPIRED: S.sendPreviewExpired,
+  },
+  networkLabel: S.walletNetwork,
+  newAddress: S.sendNewAddress,
+  knownAddress: S.sendKnownAddress,
+  cooldown: S.sendCooldown,
+  expiresIn: S.sendExpiresIn,
+  previewExpired: S.sendPreviewExpired,
+  amountLabel: S.sendAmount,
+  feeLabel: S.sendFee,
+  totalLabel: S.sendTotal,
+  afterLabel: S.sendAfter,
+  insufficient: S.sendInsufficient,
+  noGas: S.sendNoGas,
+  signing: S.sendSigning,
+  uncertain: S.sendUncertain,
+  done: S.sendDone,
+  explorer: S.sendExplorer,
+  balanceLabel: S.sendBalance,
+}, {
+  load: async () => {
+    const optional = async (path: string) => {
+      try { return await api("GET", path); }
+      catch (e: any) { if (e?.status === 404) return null; throw e; }
+    };
+    const info = await optional("/api/v1/server-info");
+    const wallets = await optional("/api/v1/wallets");
+    const items: any[] = wallets?.items ?? [];
+    const wallet = items.find((w) => w.custody === "non-custodial") ?? items.find((w) => w.provider);
+    if (!wallet) return { address: null, network: info?.network ?? null, balances: null };
+    const balances = await api("GET", `/api/v1/wallets/${encodeURIComponent(wallet.id)}/balances`)
+      .then((r) => r.balances ?? null)
+      .catch((e: any) => { if (e?.status === 401 || e?.code === "UNAUTHORIZED") throw e; return null; });
+    sendWalletId = wallet.id;
+    return { address: wallet.walletAddress ?? wallet.address ?? null, network: wallet.network ?? info?.network ?? null, balances };
+  },
+  prepare: async (input) => {
+    if (!sendWalletId) throw Object.assign(new Error("no wallet"), { status: 404 });
+    return api("POST", "/api/v1/transfers", { walletId: sendWalletId, mint: input.mint, amountAtomic: input.amountAtomic, to: input.to, transferId: input.transferId, memo: null, addressBookId: null });
+  },
+  confirm: async (id) => {
+    await api("POST", `/api/v1/confirmations/${id}/present`);
+    const r = await api("POST", `/api/v1/confirmations/${id}/confirm`);
+    const signing = r.signing;
+    const bridge = (window as any).ondaWalletBridge;
+    if (!signing?.transactionB64 || !bridge?.signTransaction) throw Object.assign(new Error("signing unavailable"), { status: 404 });
+    if (signing.walletAddress !== bridge.address) throw Object.assign(new Error("wallet mismatch"), { code: "WALLET_MISMATCH" });
+    if (signing.expiresAt && Date.parse(signing.expiresAt) <= Date.now()) throw Object.assign(new Error("expired"), { code: "QUOTE_EXPIRED" });
+    const signedTransaction = await bridge.signTransaction(signing.transactionB64);
+    return api("POST", `/api/v1/confirmations/${id}/submit`, { signedTransaction });
+  },
+  cancel: async (id) => { await api("POST", `/api/v1/confirmations/${id}/reject`); },
+});
+let sendWalletId: string | null = null;
 
 const NAMES: Record<string, string> = { SPYx: "S&P 500", AAPLx: "Apple", NVDAx: "Nvidia" };
 const UNDERLYING: Record<string, string> = { SPYx: "SPY", AAPLx: "AAPL", NVDAx: "NVDA" };
@@ -980,6 +1057,7 @@ function showApp(email: string, demo: { expiresAt: string } | null = null, planV
   $("logout").classList.remove("hidden");
   account.showTrigger();
   miWallet.showTrigger();
+  sendPanel.showTrigger();
   $("authPanel").classList.add("hidden");
   connectedWallet.show();
   privyWallet.show();
