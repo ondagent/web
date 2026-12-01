@@ -33,6 +33,13 @@ test("la firma del desafío pasa por el modal y sólo desde el puente", () => {
   assert.doesNotMatch(readFileSync(new URL("../src/mi-wallet.ts", import.meta.url), "utf8"), /signMessage|useSign/);
 });
 
+test("la firma del envío pasa por el modal con su propio texto y sólo desde el puente", () => {
+  const panel = source("PrivyPanel.tsx");
+  assert.match(panel, /signTransaction\(\{\s*transaction: bytes,[\s\S]*options: \{ uiOptions: transferUiOptions \}/);
+  assert.match(source("config.ts"), /transferUiOptions = \{\s*showWalletUIs: true/);
+  assert.doesNotMatch(panel, /signAndSendTransaction|sendTransaction/);
+});
+
 test("the only call to the signer sits behind gate.confirm", () => {
   assert.match(source("WalletOnda.tsx"), /sign: \(i: TransferIntent\) => adapterRef\.current\.signAndSend\(i\)/);
   assert.equal((source("WalletOnda.tsx").match(/signAndSend\(/g) ?? []).length, 1);

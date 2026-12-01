@@ -514,6 +514,8 @@ button.posrow:hover{background:var(--panel)}
 .btn-ghost.danger:hover{border-color:rgba(242,118,118,.6);color:var(--red)}
 
 /* ---------- Mi wallet y Recibir (devnet) ---------- */
+label.field span{font-size:12px;font-weight:600;color:var(--muted)}
+.field select{background:var(--inset);border:1px solid var(--line);border-radius:10px;padding:11px 13px;font-size:14px;min-height:46px;color:var(--text)}
 .wallet-card{width:min(520px,100%)}
 .wallet-tabs{display:flex;gap:4px;margin:12px 0 10px;border-bottom:1px solid var(--line)}
 .wallet-tabs [role=tab]{padding:9px 12px;font-size:13px;color:var(--muted);border-bottom:2px solid transparent;min-height:44px;display:inline-flex;align-items:center}
