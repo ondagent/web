@@ -173,7 +173,7 @@
       <div id="accountBody" class="account-body" hidden>
         <div class="drow"><span class="k" data-i18n="accountEmailLabel">Email de la sesión</span><span class="v" id="accountEmail"></span></div>
         <div class="drow"><span class="k" data-i18n="accountSessionLabel">Sesión</span><span class="v" id="accountSessionKind"></span></div>
-        <div class="drow"><span class="k" data-i18n="accountVerifiedLabel">Email</span><span class="v" id="accountVerified"></span><button type="button" id="accountResend" class="linklike hidden" data-i18n="accountResend">Reenviar enlace</button></div>
+        <div class="drow" id="accountVerifiedRow" hidden><span class="k" data-i18n="accountVerifiedLabel">Email</span><span class="v" id="accountVerified"></span><button type="button" id="accountResend" class="linklike hidden" data-i18n="accountResend">Reenviar enlace</button></div>
         <div class="drow" id="accountHandleRow" hidden><span class="k" data-i18n="accountHandleLabel">Handle</span><span class="v account-handle"><input id="accountHandle" type="text" maxlength="24" autocomplete="username" aria-label="Handle"><button type="button" id="accountHandleSave" class="linklike" data-i18n="accountHandleSave">Guardar</button></span></div>
       </div>
 
@@ -193,10 +193,13 @@
         <div class="account-actions">
           <button type="button" id="accountExport" class="btn-ghost" data-i18n="accountExport">Exportar</button>
         </div>
-        <p class="rail-note" id="accountDeleteHint" data-i18n="accountDeleteHint">Para borrar la cuenta escribí BORRAR.</p>
-        <div class="account-actions">
-          <input id="accountDeleteWord" type="text" autocomplete="off" aria-label="BORRAR" placeholder="BORRAR">
-          <button type="button" id="accountDelete" class="btn-ghost danger" disabled data-i18n="accountDelete">Borrar cuenta</button>
+        <div id="accountDeleteForm">
+          <div class="field"><label for="accountDeletePassword" data-i18n="password">Contraseña</label><input id="accountDeletePassword" type="password" autocomplete="current-password"></div>
+          <label class="rail-note" for="accountDeleteWord" data-i18n="accountDeleteHint">Para borrar la cuenta escribí BORRAR.</label>
+          <div class="account-actions">
+            <input id="accountDeleteWord" type="text" autocomplete="off">
+            <button type="button" id="accountDelete" class="btn-ghost danger" disabled data-i18n="accountDelete">Borrar cuenta</button>
+          </div>
         </div>
       </section>
       <p id="accountModeNote" class="rail-note" data-i18n="accountModeNote">Entorno paper. Esta cuenta no tiene dinero real ni claves.</p>

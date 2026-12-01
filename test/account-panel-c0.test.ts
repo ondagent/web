@@ -25,7 +25,7 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 
 // Shapes copied from ondagent/api#10 docs/contract/fixtures (C0, unstable).
 const base = (): AccountGateway => ({
-  load: async () => ({ email: "dino@example.dev", demo: false, expiresAt: null, emailVerified: true, handle: "dino" }),
+  load: async () => ({ email: "dino@example.dev", demo: false, expiresAt: null, accountV2: true, emailVerified: true, handle: "dino" }),
   limits: async () => ({
     dailyUsd: 15, perOrderUsd: 15, usedTodayUsd: 3.5, remainingTodayUsd: 11.5, provisional: true,
     notice: "límite provisional de USD 15, revisar antes de abrir al público",
@@ -66,7 +66,7 @@ test("el límite se lee de /me/limits con el aviso exacto", async () => {
 test("una cuenta sin verificar ofrece reenviar el enlace una vez", async () => {
   let sent = 0;
   const gateway = base();
-  gateway.load = async () => ({ email: "dino@example.dev", demo: false, expiresAt: null, emailVerified: false, handle: null });
+  gateway.load = async () => ({ email: "dino@example.dev", demo: false, expiresAt: null, accountV2: true, emailVerified: false, handle: null });
   gateway.resendVerification = async () => { sent++; };
   const { find, panel } = fixture(gateway);
   panel.show();
@@ -100,17 +100,19 @@ test("borrar la cuenta exige la palabra exacta y exporta a demanda", async () =>
   let deleted = 0;
   let exported = 0;
   const gateway = base();
-  gateway.deleteAccount = async () => { deleted++; };
+  gateway.deleteAccount = async (password) => { assert.equal(password, "synthetic-password"); deleted++; };
   gateway.exportData = async () => { exported++; };
   const { find, panel } = fixture(gateway);
   panel.show();
   await flush(); await flush();
   const word = find<HTMLInputElement>("accountDeleteWord");
+  const password = find<HTMLInputElement>("accountDeletePassword");
+  password.value = "synthetic-password";
   const remove = find<HTMLButtonElement>("accountDelete");
   assert.equal(remove.disabled, true);
   word.value = "borrar";
   word.dispatchEvent(new (word.ownerDocument.defaultView as any).Event("input"));
-  assert.equal(remove.disabled, false);
+  assert.equal(remove.disabled, true);
   word.value = "otra cosa";
   word.dispatchEvent(new (word.ownerDocument.defaultView as any).Event("input"));
   assert.equal(remove.disabled, true);
@@ -136,6 +138,7 @@ test("con el contrato viejo las secciones nuevas no aparecen y la cuenta sigue f
   assert.equal(find("accountLimits").hidden, true);
   assert.equal(find("accountSessions").hidden, true);
   assert.equal(find("accountData").hidden, true);
+  assert.equal(find("accountVerifiedRow").hidden, true);
   assert.equal(find("accountEmail").textContent, "demo@onda.test");
   assert.equal(find("accountMsg").textContent, "");
 });
@@ -167,7 +170,7 @@ test("reabrir el panel no duplica los envíos de exportar ni de borrar", async (
   let deleted = 0;
   const gateway = base();
   gateway.exportData = async () => { exported++; };
-  gateway.deleteAccount = async () => { deleted++; };
+  gateway.deleteAccount = async (password) => { assert.equal(password, "synthetic-password"); deleted++; };
   const { find, panel } = fixture(gateway);
   for (let i = 0; i < 3; i++) {
     panel.show();
@@ -179,6 +182,8 @@ test("reabrir el panel no duplica los envíos de exportar ni de borrar", async (
   find("accountExport").click();
   await flush();
   const word = find<HTMLInputElement>("accountDeleteWord");
+  const password = find<HTMLInputElement>("accountDeletePassword");
+  password.value = "synthetic-password";
   word.value = "BORRAR";
   word.dispatchEvent(new (word.ownerDocument.defaultView as any).Event("input"));
   find("accountDelete").click();
@@ -204,7 +209,7 @@ test("un 500 en el límite o en las sesiones no tumba la sesión ya mostrada", a
 test("reenviar la verificación vuelve a estar disponible al reabrir", async () => {
   let resent = 0;
   const gateway = base();
-  gateway.load = async () => ({ email: "dino@example.dev", demo: false, expiresAt: null, emailVerified: false, handle: "dino" });
+  gateway.load = async () => ({ email: "dino@example.dev", demo: false, expiresAt: null, accountV2: true, emailVerified: false, handle: "dino" });
   gateway.resendVerification = async () => { resent++; };
   const { find, panel } = fixture(gateway);
   panel.show();

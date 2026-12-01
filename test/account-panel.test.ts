@@ -59,7 +59,7 @@ test("una sesión demo dice cuánto le queda y nada más", async () => {
   for (const id of ["accountLimits", "accountSessions", "accountData", "accountHandleRow"]) {
     assert.equal(find(id).hidden, true, id + " no debe mostrarse sin contrato");
   }
-  assert.equal(find("accountVerified").textContent, strings.verified);
+  assert.equal(find("accountVerifiedRow").hidden, true);
 });
 
 test("un error de lectura se anuncia y se puede reintentar", async () => {

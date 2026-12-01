@@ -1,7 +1,7 @@
 // Cuenta (AGEN-31): la sesión que ya devuelve /me, más las secciones de C0
 // cuando el backend las sirve. Cada bloque se dibuja sólo si su request
 // responde; con el contrato viejo (404) el panel queda exactamente como antes.
-export type AccountData = { email: string; demo: boolean; expiresAt: string | null; emailVerified?: boolean; handle?: string | null };
+export type AccountData = { email: string; demo: boolean; expiresAt: string | null; accountV2?: boolean; emailVerified?: boolean; handle?: string | null };
 export type AccountLimits = {
   dailyUsd: number; perOrderUsd: number; usedTodayUsd: number; remainingTodayUsd: number;
   provisional: boolean; notice: string; window?: { resetsAt?: string };
@@ -16,7 +16,7 @@ export type AccountGateway = {
   saveHandle?: (handle: string) => Promise<void>;
   resendVerification?: () => Promise<void>;
   exportData?: () => Promise<void>;
-  deleteAccount?: () => Promise<void>;
+  deleteAccount?: (password: string) => Promise<void>;
 };
 
 export type AccountStrings = {
@@ -59,6 +59,7 @@ export function mountAccountPanel(
   const kind = find("accountSessionKind");
   const body = find("accountBody");
   const verified = find("accountVerified");
+  const verifiedRow = find("accountVerifiedRow");
   const handleRow = find("accountHandleRow");
   const handle = find<HTMLInputElement>("accountHandle");
   const handleSave = find<HTMLButtonElement>("accountHandleSave");
@@ -72,6 +73,8 @@ export function mountAccountPanel(
   const exportBtn = find<HTMLButtonElement>("accountExport");
   const deleteBtn = find<HTMLButtonElement>("accountDelete");
   const deleteInput = find<HTMLInputElement>("accountDeleteWord");
+  const deletePassword = find<HTMLInputElement>("accountDeletePassword");
+  const deleteForm = find("accountDeleteForm");
   const state = find("accountState");
   const msg = find("accountMsg");
   const retry = find<HTMLButtonElement>("accountRetry");
@@ -82,6 +85,7 @@ export function mountAccountPanel(
   let seq = 0;
   let lastFocus: HTMLElement | null = null;
   let verifiedNow: boolean | undefined;
+  let deleting = false;
 
   const shown = (el: Element) => !el.classList.contains("hidden") && !el.closest("[hidden]");
   const focusables = () => [...panel.querySelectorAll<HTMLElement>("button, input")].filter((el) => shown(el) && !el.hasAttribute("disabled"));
@@ -99,7 +103,8 @@ export function mountAccountPanel(
     hide(dataSec, true);
     hide(handleRow, true);
     hide(exportBtn, !gateway.exportData);
-    hide(deleteBtn, !gateway.deleteAccount);
+    hide(deleteForm, !gateway.deleteAccount);
+    hide(verifiedRow, true);
     resend.classList.add("hidden");
     resend.disabled = false;
     resend.textContent = strings.resend;
@@ -107,6 +112,7 @@ export function mountAccountPanel(
     exportBtn.disabled = false;
     deleteBtn.disabled = true;
     deleteInput.value = "";
+    deletePassword.value = "";
     retry.classList.add("hidden");
     msg.textContent = "";
     state.textContent = strings.loading;
@@ -131,7 +137,7 @@ export function mountAccountPanel(
       limitsNotice.textContent = limits.notice || strings.limitNotice;
       hide(limitsSec, false);
     } catch {
-      hide(limitsSec, true);
+      if (open && mine === seq) hide(limitsSec, true);
     }
   }
 
@@ -172,7 +178,7 @@ export function mountAccountPanel(
       }
       hide(sessionsSec, false);
     } catch {
-      hide(sessionsSec, true);
+      if (open && mine === seq) hide(sessionsSec, true);
     }
   }
 
@@ -186,6 +192,11 @@ export function mountAccountPanel(
       verifiedNow = data.emailVerified;
       email.textContent = data.email;
       kind.textContent = data.demo ? strings.sessionDemo(hoursLeft(data.expiresAt)) : strings.sessionLive;
+      body.hidden = false;
+      state.textContent = "";
+      closeBtn.focus({ preventScroll: true });
+      if (data.accountV2 !== true || data.demo) return;
+      verifiedRow.hidden = typeof data.emailVerified !== "boolean";
       verified.textContent = data.emailVerified === false ? strings.unverified : strings.verified;
       verified.classList.toggle("warn", data.emailVerified === false);
       if (data.emailVerified === false && gateway.resendVerification) resend.classList.remove("hidden");
@@ -194,10 +205,7 @@ export function mountAccountPanel(
         handle.value = data.handle ?? "";
       }
       if (gateway.exportData || gateway.deleteAccount) hide(dataSec, false);
-      body.hidden = false;
-      state.textContent = "";
       await Promise.all([renderLimits(mine), renderSessions(mine)]);
-      closeBtn.focus({ preventScroll: true });
     } catch (e: any) {
       if (!open || mine !== seq) return;
       const expired = e?.code === "UNAUTHORIZED";
@@ -227,6 +235,8 @@ export function mountAccountPanel(
     seq++;
     doc.removeEventListener("keydown", onKey);
     panel.classList.add("hidden");
+    deletePassword.value = "";
+    deleteInput.value = "";
     panel.removeAttribute("aria-busy");
     trigger.setAttribute("aria-expanded", "false");
     page?.removeAttribute("inert");
@@ -267,14 +277,18 @@ export function mountAccountPanel(
     exportBtn.disabled = true;
     try { await gateway.exportData(); } catch { setFailed(strings.actionFailed); } finally { exportBtn.disabled = false; }
   });
-  deleteInput.addEventListener("input", () => {
-    deleteBtn.disabled = deleteInput.value.trim().toUpperCase() !== strings.deleteWord;
-  });
+  function updateDeleteButton() {
+    deleteBtn.disabled = deleting || !deletePassword.value || deleteInput.value.trim() !== strings.deleteWord;
+  }
+  deleteInput.addEventListener("input", updateDeleteButton);
+  deletePassword.addEventListener("input", updateDeleteButton);
   deleteBtn.addEventListener("click", async () => {
-    if (!gateway.deleteAccount || deleteInput.value.trim().toUpperCase() !== strings.deleteWord) return;
-    deleteBtn.disabled = true;
-    try { await gateway.deleteAccount(); onLogout(); }
-    catch { deleteBtn.disabled = false; setFailed(strings.actionFailed); }
+    if (!gateway.deleteAccount || deleteBtn.disabled || dataSec.hidden || deleteForm.hidden) return;
+    deleting = true;
+    updateDeleteButton();
+    try { await gateway.deleteAccount(deletePassword.value); onLogout(); }
+    catch { setFailed(strings.actionFailed); }
+    finally { deleting = false; deletePassword.value = ""; updateDeleteButton(); }
   });
   trigger.addEventListener("click", show);
   closeBtn.addEventListener("click", close);

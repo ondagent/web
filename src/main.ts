@@ -65,10 +65,12 @@ const account = mountAccountPanel($("appShell") as HTMLElement, {
   load: async () => {
     const j = await api("GET", "/api/v1/me");
     csrf = j.csrfToken;
+    const info = j.demo ? null : await api("GET", "/api/v1/server-info").catch(() => null);
     return {
       email: String(j.email ?? ""),
       demo: !!j.demo,
       expiresAt: j.demo?.expiresAt ?? null,
+      accountV2: info?.flags?.accountV2 === true,
       emailVerified: typeof j.emailVerified === "boolean" ? j.emailVerified : undefined,
       handle: j.handle ?? null,
     };
@@ -85,7 +87,7 @@ const account = mountAccountPanel($("appShell") as HTMLElement, {
     link.href = url; link.download = "onda-cuenta.json"; link.click();
     URL.revokeObjectURL(url);
   },
-  deleteAccount: async () => { await api("DELETE", "/api/v1/me"); },
+  deleteAccount: async (password) => { await api("DELETE", "/api/v1/me", { password, confirm: "BORRAR" }); },
 }, () => $("logout").click(), (usd) => usd.toLocaleString(LOCALE, { style: "currency", currency: "USD" }));
 
 const NAMES: Record<string, string> = { SPYx: "S&P 500", AAPLx: "Apple", NVDAx: "Nvidia" };

@@ -488,6 +488,7 @@ button.posrow:hover{background:var(--panel)}
 .account-head h2{font-size:15px;font-weight:650}
 .account-head .linklike{min-height:44px;display:inline-flex;align-items:center;padding:0 4px}
 .account-body{margin-top:12px;display:flex;flex-direction:column;gap:2px}
+.account-panel [hidden]{display:none}
 .account-body .drow{margin:0;padding:9px 0;border-bottom:1px solid var(--line)}
 .account-body .drow:last-child{border-bottom:0}
 .account-body .v{font-weight:600;word-break:break-word;text-align:right}
