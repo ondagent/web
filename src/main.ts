@@ -91,52 +91,53 @@ const account = mountAccountPanel($("appShell") as HTMLElement, {
   deleteAccount: async (password) => { await api("DELETE", "/api/v1/me", { password, confirm: "BORRAR" }); },
 }, () => $("logout").click(), (usd) => usd.toLocaleString(LOCALE, { style: "currency", currency: "USD" }));
 
-// Mi wallet y Recibir: contra C0. Si el backend todavía no sirve vinculación o
-// saldos, el panel queda en estado vacío y nunca inventa una dirección.
+// Mi Wallet y Recibir: contra C0. Si el backend todavía no sirve las rutas
+// `unstable` de vinculación o saldos, el panel se degrada a estado vacío y
+// nunca inventa una dirección.
 const miWallet = mountMiWallet($("appShell") as HTMLElement, {
   loading: S.loading,
   error: S.walletLoadError,
   expired: S.accountExpired,
-  retry: S.accountRetry,
-  emptyTitle: S.walletEmptyTitle,
-  emptyBody: S.walletEmptyBody,
   bind: S.walletBind,
   binding: S.walletBinding,
   bindUnavailable: S.walletBindUnavailable,
-  addressLabel: S.walletAddressLabel,
   copy: S.walletCopy,
   copied: S.walletCopied,
-  balancesTitle: S.walletBalancesTitle,
   noBalances: S.walletNoBalances,
   noGas: S.walletNoGas,
-  unbind: S.walletUnbind,
-  unbindHint: S.walletUnbindHint,
-  receiveTab: S.receiveTab,
-  walletTab: S.walletTab,
-  faucetTitle: S.faucetTitle,
-  faucetOnlyDevnet: S.faucetOnlyDevnet,
   actionFailed: S.walletActionFailed,
   networkLabel: S.walletNetwork,
 }, {
   load: async () => {
-    // Las rutas de wallet son `unstable` en C0: un 404 significa que el backend
-    // todavía no las sirve y el panel se degrada; otros errores sí se muestran.
-    const optional = async (path: string, fallback: any) => {
+    // Un 404 es "ruta todavía no implementada" y degrada; cualquier otro error
+    // se muestra, y un 401 sigue siendo sesión vencida.
+    const required = async (path: string, fallback: any) => {
       try { return await api("GET", path); }
       catch (e: any) { if (e?.status === 404) return fallback; throw e; }
     };
-    const info = await optional("/api/v1/server-info", null);
-    const network: string = info?.network ?? "devnet";
-    const wallets = await optional("/api/v1/wallets", { items: [] });
+    const soft = async (path: string) => {
+      try { return await api("GET", path); }
+      catch (e: any) { if (e?.status === 401 || e?.code === "UNAUTHORIZED") throw e; return null; }
+    };
+    const info = await required("/api/v1/server-info", null);
+    const network: string | null = info?.network ?? null;
+    const wallets = await required("/api/v1/wallets", { items: [] });
     const items: any[] = wallets.items ?? [];
-    const wallet = items.find((w: any) => w.custody === "non-custodial") ?? items.find((w: any) => w.provider);
+    const wallet = items.find((w) => w.custody === "non-custodial") ?? items.find((w) => w.provider);
     if (!wallet) return { wallet: null, network, balances: null, receive: null };
+    const id = encodeURIComponent(wallet.id);
     const [balances, receive] = await Promise.all([
-      api("GET", `/api/v1/wallets/${encodeURIComponent(wallet.id)}/balances`).then((r) => r.balances ?? []).catch(() => null),
-      api("GET", `/api/v1/wallets/${encodeURIComponent(wallet.id)}/receive`).catch(() => null),
+      soft(`/api/v1/wallets/${id}/balances`).then((r) => r?.balances ?? null),
+      soft(`/api/v1/wallets/${id}/receive`),
     ]);
     return {
-      wallet: { id: wallet.id, address: wallet.walletAddress ?? wallet.address, network: wallet.network ?? network, provider: wallet.provider, custody: wallet.custody },
+      wallet: {
+        id: wallet.id,
+        address: wallet.walletAddress ?? wallet.address,
+        network: wallet.network ?? network,
+        provider: wallet.provider,
+        custody: wallet.custody,
+      },
       network,
       balances,
       receive,
@@ -149,11 +150,15 @@ const miWallet = mountMiWallet($("appShell") as HTMLElement, {
     if (!challenge?.message) throw new Error(S.walletActionFailed);
     const signature = await bridge.signChallenge(challenge.message);
     const bound = await api("POST", "/api/v1/wallets/connected", { address: bridge.address, network: "devnet", signature, nonce: challenge.nonce });
-    return { id: bound.id, address: bound.walletAddress, network: bound.network, provider: bound.provider, custody: bound.custody };
+    return {
+      id: bound.id,
+      address: bound.walletAddress ?? bound.address,
+      network: bound.network ?? "devnet",
+      provider: bound.provider,
+      custody: bound.custody,
+    };
   },
   unbind: async (id) => { await api("DELETE", `/api/v1/wallets/${encodeURIComponent(id)}`); },
-  refresh: async (id) => api("GET", `/api/v1/wallets/${encodeURIComponent(id)}/balances`).then((r) => r.balances ?? []).catch(() => null),
-  receive: async (id) => api("GET", `/api/v1/wallets/${encodeURIComponent(id)}/receive`).catch(() => null),
 });
 
 const NAMES: Record<string, string> = { SPYx: "S&P 500", AAPLx: "Apple", NVDAx: "Nvidia" };

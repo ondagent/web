@@ -3,7 +3,7 @@
 // cuando el backend todavía no las sirve, y nunca inventa una dirección.
 import qrcode from "qrcode-generator";
 
-export type WalletInfo = { id: string; address: string; network: string; provider?: string; custody?: string };
+export type WalletInfo = { id: string; address: string; network: string | null; provider?: string; custody?: string };
 export type WalletBalance = { symbol: string; uiAmount: number; mint?: string };
 export type ReceiveInfo = {
   address: string;
@@ -12,41 +12,33 @@ export type ReceiveInfo = {
   guide: { title: string; steps: string[]; warning: string };
   faucet?: { available: boolean; instructions: string; url: string | null } | null;
 };
-export type WalletState = { wallet: WalletInfo | null; network: string; balances: WalletBalance[] | null; receive: ReceiveInfo | null };
+export type WalletState = { wallet: WalletInfo | null; network: string | null; balances: WalletBalance[] | null; receive: ReceiveInfo | null };
 
 export type WalletGateway = {
   load: () => Promise<WalletState>;
   bind: () => Promise<WalletInfo>;
   unbind: (id: string) => Promise<void>;
-  refresh: (id: string) => Promise<WalletBalance[] | null>;
-  receive: (id: string) => Promise<ReceiveInfo | null>;
 };
 
 export type WalletStrings = {
   loading: string;
   error: string;
   expired: string;
-  retry: string;
-  emptyTitle: string;
-  emptyBody: string;
   bind: string;
   binding: string;
   bindUnavailable: string;
-  addressLabel: string;
   copy: string;
   copied: string;
-  balancesTitle: string;
   noBalances: string;
   noGas: string;
-  unbind: string;
-  unbindHint: string;
-  receiveTab: string;
-  walletTab: string;
-  faucetTitle: string;
-  faucetOnlyDevnet: string;
   actionFailed: string;
   networkLabel: (network: string) => string;
 };
+
+// Una dirección de Solana es base58 de 32 a 44 caracteres. Cualquier otra cosa
+// no se pinta: un QR con basura manda el depósito a cualquier lado.
+const SOLANA_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+const isAddress = (value: unknown): value is string => typeof value === "string" && SOLANA_ADDRESS.test(value);
 
 const svgFor = (text: string, doc: Document) => {
   const qr = qrcode(0, "M");
@@ -56,7 +48,7 @@ const svgFor = (text: string, doc: Document) => {
   const svg = doc.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", `0 0 ${size} ${size}`);
   svg.setAttribute("role", "img");
-  svg.setAttribute("aria-label", text);
+  svg.setAttribute("aria-label", `QR de la dirección ${text}`);
   const path = doc.createElementNS("http://www.w3.org/2000/svg", "path");
   let d = "";
   for (let row = 0; row < size; row++) {
@@ -96,9 +88,11 @@ export function mountWalletPanel(root: HTMLElement, strings: WalletStrings, gate
   const receiveMints = find("receiveMints");
   const faucet = find("receiveFaucet");
   const faucetText = find("receiveFaucetText");
+  const faucetLink = find<HTMLAnchorElement>("receiveFaucetLink");
   const page = root.querySelector<HTMLElement>(".main");
   let open = false;
   let seq = 0;
+  let activeTab = 0;
   let lastFocus: HTMLElement | null = null;
   let current: WalletState | null = null;
 
@@ -107,11 +101,28 @@ export function mountWalletPanel(root: HTMLElement, strings: WalletStrings, gate
   const setMsg = (text: string) => { msg.textContent = text; };
 
   function select(index: number) {
+    const next = index === 1 && tabs[1].getAttribute("aria-disabled") === "true" ? 0 : index;
+    activeTab = next;
     tabs.forEach((tab, i) => {
-      tab.setAttribute("aria-selected", String(i === index));
-      tab.tabIndex = i === index ? 0 : -1;
-      views[i].hidden = i !== index;
+      tab.setAttribute("aria-selected", String(i === next));
+      tab.tabIndex = i === next ? 0 : -1;
+      views[i].hidden = i !== next;
     });
+  }
+
+  function setReceiveEnabled(enabled: boolean) {
+    tabs[1].setAttribute("aria-disabled", String(!enabled));
+    if (!enabled) select(0);
+  }
+
+  function clearReceive() {
+    receiveAddress.textContent = "";
+    receiveQr.replaceChildren();
+    receiveGuide.replaceChildren();
+    receiveMints.replaceChildren();
+    faucet.hidden = true;
+    faucetLink.hidden = true;
+    faucetLink.removeAttribute("href");
   }
 
   function reset() {
@@ -121,13 +132,21 @@ export function mountWalletPanel(root: HTMLElement, strings: WalletStrings, gate
     retry.classList.add("hidden");
     networkChip.textContent = "";
     state.textContent = strings.loading;
+    addressText.textContent = "";
+    addressQr.replaceChildren();
+    clearReceive();
   }
 
-  function fillAddress(text: string) {
-    addressText.textContent = text;
-    addressQr.replaceChildren(svgFor(text, doc));
-    receiveAddress.textContent = text;
-    receiveQr.replaceChildren(svgFor(text, doc));
+  function fillWalletAddress(address: string) {
+    addressText.textContent = address;
+    addressQr.replaceChildren(svgFor(address, doc));
+  }
+
+  function fillReceiveAddress(info: ReceiveInfo | null) {
+    const own = current?.wallet?.address;
+    const address = isAddress(info?.address) ? info!.address : isAddress(own) ? own : "";
+    receiveAddress.textContent = address;
+    receiveQr.replaceChildren(address ? svgFor(address, doc) : doc.createTextNode(""));
   }
 
   function renderBalances(rows: WalletBalance[] | null) {
@@ -154,7 +173,8 @@ export function mountWalletPanel(root: HTMLElement, strings: WalletStrings, gate
     receiveGuide.replaceChildren();
     receiveMints.replaceChildren();
     faucet.hidden = true;
-    const devnet = info?.network === "devnet";
+    faucetLink.hidden = true;
+    faucetLink.removeAttribute("href");
     if (info?.guide) {
       receiveGuide.append(Object.assign(doc.createElement("p"), { className: "wallet-guide-title", textContent: info.guide.title }));
       const list = doc.createElement("ol");
@@ -165,35 +185,47 @@ export function mountWalletPanel(root: HTMLElement, strings: WalletStrings, gate
     for (const mint of info?.mints ?? []) {
       receiveMints.append(Object.assign(doc.createElement("span"), { className: "mint-chip", textContent: mint.symbol }));
     }
-    if (info?.faucet?.available && devnet) {
+    if (info?.faucet?.available && info.network === "devnet") {
       faucet.hidden = false;
       faucetText.textContent = info.faucet.instructions;
+      const href = info.faucet.url;
+      if (typeof href === "string" && /^https:\/\//.test(href)) {
+        faucetLink.href = href;
+        faucetLink.hidden = false;
+      }
     }
+    fillReceiveAddress(info);
   }
 
-  async function refresh() {
+  function paint(data: WalletState) {
+    current = data;
+    state.textContent = "";
+    networkChip.textContent = data.network ? strings.networkLabel(data.network) : "";
+    if (!isAddress(data.wallet?.address)) {
+      empty.hidden = false;
+      bound.hidden = true;
+      setReceiveEnabled(false);
+      select(0);
+      return;
+    }
+    empty.hidden = true;
+    bound.hidden = false;
+    fillWalletAddress(data.wallet!.address);
+    renderBalances(data.balances);
+    renderReceive(data.receive);
+    setReceiveEnabled(true);
+    select(activeTab);
+  }
+
+  async function refresh(focusOnLoad = false) {
     const mine = ++seq;
     reset();
     panel.setAttribute("aria-busy", "true");
     try {
       const data = await gateway.load();
       if (!open || mine !== seq) return;
-      current = data;
-      state.textContent = "";
-      networkChip.textContent = strings.networkLabel(data.wallet?.network ?? data.network);
-      if (!data.wallet?.address) {
-        empty.hidden = false;
-        bound.hidden = true;
-        select(0);
-        return;
-      }
-      empty.hidden = true;
-      bound.hidden = false;
-      fillAddress(data.wallet.address);
-      renderBalances(data.balances);
-      renderReceive(data.receive);
-      select(0);
-      closeBtn.focus({ preventScroll: true });
+      paint(data);
+      if (focusOnLoad) closeBtn.focus({ preventScroll: true });
     } catch (e: any) {
       if (!open || mine !== seq) return;
       const expired = e?.code === "UNAUTHORIZED";
@@ -206,6 +238,8 @@ export function mountWalletPanel(root: HTMLElement, strings: WalletStrings, gate
     }
   }
 
+  const siblings = () => [...root.children].filter((el) => el !== panel && !el.classList.contains("hidden"));
+
   function show() {
     if (open) return;
     open = true;
@@ -213,8 +247,9 @@ export function mountWalletPanel(root: HTMLElement, strings: WalletStrings, gate
     panel.classList.remove("hidden");
     trigger.setAttribute("aria-expanded", "true");
     page?.setAttribute("inert", "");
+    siblings().forEach((el) => el.setAttribute("inert", ""));
     doc.addEventListener("keydown", onKey);
-    void refresh();
+    void refresh(true);
   }
 
   function close() {
@@ -226,13 +261,19 @@ export function mountWalletPanel(root: HTMLElement, strings: WalletStrings, gate
     panel.removeAttribute("aria-busy");
     trigger.setAttribute("aria-expanded", "false");
     page?.removeAttribute("inert");
+    siblings().forEach((el) => el.removeAttribute("inert"));
+    current = null;
     bound.hidden = true;
     empty.hidden = true;
     state.textContent = "";
     msg.textContent = "";
-    current = null;
+    networkChip.textContent = "";
     addressText.textContent = "";
     addressQr.replaceChildren();
+    balances.replaceChildren();
+    gasNote.hidden = true;
+    clearReceive();
+    tabs[1].setAttribute("aria-disabled", "true");
     lastFocus?.focus({ preventScroll: true });
   }
 
@@ -258,19 +299,17 @@ export function mountWalletPanel(root: HTMLElement, strings: WalletStrings, gate
     try {
       const info = await gateway.bind();
       await refresh();
-      if (open && !current?.wallet?.address) {
-        current = { wallet: info, network: info.network, balances: null, receive: null };
-        networkChip.textContent = strings.networkLabel(info.network);
-        empty.hidden = true;
-        bound.hidden = false;
-        fillAddress(info.address);
-        renderBalances(null);
-        renderReceive(null);
-        select(0);
+      if (open && !isAddress(current?.wallet?.address)) {
+        setMsg("");
+        paint({ wallet: info, network: info.network, balances: null, receive: null });
       }
+    } catch (e: any) {
+      const text = e?.code === "PROOF_EXPIRED" ? strings.expired : e?.status === 404 ? strings.bindUnavailable : e?.message || strings.actionFailed;
+      setMsg(text);
+    } finally {
+      bindBtn.disabled = false;
+      bindBtn.textContent = strings.bind;
     }
-    catch (e: any) { setMsg(e?.code === "PROOF_EXPIRED" ? strings.expired : e?.message || strings.actionFailed); }
-    finally { bindBtn.disabled = false; bindBtn.textContent = strings.bind; }
   });
   unbindBtn.addEventListener("click", async () => {
     if (!current?.wallet) return;
@@ -280,7 +319,10 @@ export function mountWalletPanel(root: HTMLElement, strings: WalletStrings, gate
     finally { unbindBtn.disabled = false; }
   });
   copyBtn.addEventListener("click", () => { if (current?.wallet) void copy(current.wallet.address); });
-  receiveCopy.addEventListener("click", () => { if (current?.wallet) void copy(current.wallet.address); });
+  receiveCopy.addEventListener("click", () => {
+    const address = receiveAddress.textContent;
+    if (address) void copy(address);
+  });
   retry.addEventListener("click", () => { void refresh(); });
   closeBtn.addEventListener("click", close);
   tabs.forEach((tab, index) => tab.addEventListener("click", () => select(index)));
@@ -288,12 +330,14 @@ export function mountWalletPanel(root: HTMLElement, strings: WalletStrings, gate
     if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
     event.preventDefault();
     const next = (index + (event.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length;
+    if (tabs[next].getAttribute("aria-disabled") === "true") return;
     select(next);
     tabs[next].focus();
   }));
   trigger.addEventListener("click", show);
   trigger.setAttribute("aria-expanded", "false");
+  setReceiveEnabled(false);
   select(0);
 
-  return { show, close, showTrigger: () => trigger.classList.remove("hidden"), refresh };
+  return { show, close, showTrigger: () => trigger.classList.remove("hidden") };
 }

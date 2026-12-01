@@ -7,14 +7,10 @@ import { mountWalletPanel, type ReceiveInfo, type WalletGateway, type WalletStat
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 
 const strings: WalletStrings = {
-  loading: "Cargando wallet…", error: "No pude leer tu wallet.", expired: "Tu sesión venció.", retry: "Reintentar",
-  emptyTitle: "Todavía no vinculaste una wallet", emptyBody: "Onda no custodia claves.",
-  bind: "Vincular wallet devnet", binding: "Vinculando…", bindUnavailable: "Abrí la wallet para vincularla.",
-  addressLabel: "Dirección", copy: "Copiar dirección", copied: "Dirección copiada",
-  balancesTitle: "Saldos devnet", noBalances: "Sin saldos todavía.", noGas: "Esta wallet no tiene SOL: sin SOL no puede pagar el gas de un envío.",
-  unbind: "Desvincular", unbindHint: "Desvincular no borra tu historial ni mueve fondos.",
-  receiveTab: "Recibir", walletTab: "Mi wallet", faucetTitle: "Fondos de prueba",
-  faucetOnlyDevnet: "Solo en devnet: estos tokens no tienen valor.",
+  loading: "Cargando wallet…", error: "No pude leer tu wallet.", expired: "Tu sesión venció.",
+  bind: "Vincular wallet devnet", binding: "Vinculando…", bindUnavailable: "La vinculación todavía no está disponible en este entorno.",
+  copy: "Copiar dirección", copied: "Dirección copiada",
+  noBalances: "Sin saldos todavía.", noGas: "Esta wallet no tiene SOL: sin SOL no puede pagar el gas de un envío.",
   actionFailed: "No se pudo completar.", networkLabel: (n) => (n === "devnet" ? "Devnet" : "Mainnet"),
 };
 
@@ -41,8 +37,6 @@ const base = (over: Partial<WalletGateway> = {}): WalletGateway => ({
   load: async () => bound(),
   bind: async () => wallet,
   unbind: async () => {},
-  refresh: async () => [{ symbol: "USDC", uiAmount: 1 }],
-  receive: async () => receive(),
   ...over,
 });
 
@@ -80,7 +74,7 @@ test("con wallet vinculada muestra dirección, QR en ambas pestañas y saldos", 
   assert.equal(find("walletAddressText").textContent, ADDRESS);
   const qr = find("walletAddressQr").querySelector("svg")!;
   assert.ok(qr, "el QR de la dirección se dibuja como SVG");
-  assert.equal(qr.getAttribute("aria-label"), ADDRESS);
+  assert.equal(qr.getAttribute("aria-label"), `QR de la dirección ${ADDRESS}`);
   assert.ok(qr.querySelector("path")!.getAttribute("d")!.length > 50);
   assert.ok(find("receiveQr").querySelector("svg"), "la pestaña Recibir tiene su propio QR");
   assert.match(find("miWalletBalances").textContent!, /USDC/);
@@ -240,4 +234,81 @@ test("si el alta funciona pero el backend todavía no la lista, se muestra lo qu
   assert.ok(find("walletAddressQr").querySelector("svg path"), "el QR sale de la dirección firmada");
   assert.match(find("miWalletBalances").textContent!, /Sin saldos todavía/);
   assert.equal(find("miWalletNet").textContent, "Devnet");
+});
+
+test("Recibir se vacía al desvincular y al cerrar: nunca queda una dirección vieja", async () => {
+  let hasWallet = true;
+  const { find, panel, settle } = fixture(base({
+    load: async () => (hasWallet ? bound() : { wallet: null, network: "devnet", balances: null, receive: null }),
+    unbind: async () => { hasWallet = false; },
+  }));
+  panel.show();
+  await settle();
+  find("walletTabReceive").click();
+  assert.equal(find("receiveAddress").textContent, ADDRESS);
+  assert.ok(find("receiveQr").querySelector("svg path"));
+  find("walletUnbind").click();
+  await settle();
+  assert.equal(find("receiveAddress").textContent, "");
+  assert.equal(find("receiveQr").childElementCount, 0);
+  assert.equal(find("receiveGuide").childElementCount, 0);
+  assert.equal(find("receiveMints").childElementCount, 0);
+  assert.equal(find("receiveFaucet").hidden, true);
+  assert.equal(find("walletTabReceive").getAttribute("aria-disabled"), "true", "sin wallet no hay nada que recibir");
+});
+
+test("Recibir usa la dirección del endpoint y descarta una malformada", async () => {
+  const OTHER = "9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin";
+  const own = fixture(base({ load: async () => bound({ receive: receive({ address: OTHER }) }) }));
+  own.panel.show();
+  await own.settle();
+  assert.equal(own.find("receiveAddress").textContent, OTHER);
+  assert.equal(own.find("walletAddressText").textContent, ADDRESS, "la pestaña Mi wallet conserva la suya");
+
+  const bad = fixture(base({ load: async () => bound({ receive: receive({ address: "no-es-una-direccion" }) }) }));
+  bad.panel.show();
+  await bad.settle();
+  assert.equal(bad.find("receiveAddress").textContent, ADDRESS, "cae a la dirección de la wallet");
+});
+
+test("un 404 del alta se explica en español, no con el texto crudo del backend", async () => {
+  const { find, panel, settle } = fixture(base({
+    load: async () => ({ wallet: null, network: "devnet", balances: null, receive: null }),
+    bind: async () => { throw Object.assign(new Error("Not Found"), { status: 404 }); },
+  }));
+  panel.show();
+  await settle();
+  find<HTMLButtonElement>("walletBind").click();
+  await settle();
+  assert.equal(find("walletMsg").textContent, "La vinculación todavía no está disponible en este entorno.");
+  assert.equal(find("walletBound").hidden, true);
+});
+
+test("recargar no cambia la pestaña que el usuario está mirando", async () => {
+  const { find, panel, settle } = fixture();
+  panel.show();
+  await settle();
+  find("walletTabReceive").click();
+  assert.equal(find("walletViewReceive").hidden, false);
+  find("walletCopy").dispatchEvent(new (find("walletCopy").ownerDocument.defaultView as any).MouseEvent("click", { bubbles: true }));
+  await settle();
+  find("walletTabReceive").click();
+  panel.close();
+  panel.show();
+  await settle();
+  assert.equal(find("walletViewReceive").hidden, false, "la pestaña activa sobrevive a la recarga");
+});
+
+test("el faucet ofrece su enlace sólo si el backend manda uno https", async () => {
+  const withUrl = fixture(base({ load: async () => bound({ receive: receive({ faucet: { available: true, instructions: "Pedí SOL de prueba.", url: "https://faucet.solana.test/devnet" } }) }) }));
+  withUrl.panel.show();
+  await withUrl.settle();
+  assert.equal(withUrl.find("receiveFaucetLink").hidden, false);
+  assert.equal(withUrl.find<HTMLAnchorElement>("receiveFaucetLink").href, "https://faucet.solana.test/devnet");
+
+  const noUrl = fixture();
+  noUrl.panel.show();
+  await noUrl.settle();
+  assert.equal(noUrl.find("receiveFaucetLink").hidden, true);
+  assert.equal(noUrl.find("receiveFaucetLink").hasAttribute("href"), false);
 });

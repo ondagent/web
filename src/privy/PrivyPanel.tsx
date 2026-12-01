@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { PrivyProvider, usePrivy } from "@privy-io/react-auth";
 import { useSignMessage, useSignTransaction, useWallets } from "@privy-io/react-auth/solana";
-import { PRIVY_APP_ID, privyConfig, signUiOptions } from "./config";
+import { PRIVY_APP_ID, challengeUiOptions, privyConfig, signUiOptions } from "./config";
 import { buildTransfer, readBalance, sendAndFinalize } from "./transfer";
 import { WalletOnda } from "./WalletOnda";
 
@@ -47,7 +47,7 @@ function Bridge() {
         const { signature } = await signMessage({
           message: new TextEncoder().encode(message),
           wallet,
-          options: { uiOptions: signUiOptions },
+          options: { uiOptions: challengeUiOptions },
         });
         return btoa(String.fromCharCode(...signature));
       },

@@ -26,7 +26,8 @@ test("no silent-sign setting: wallet UIs are never disabled and no headless/dele
 
 test("la firma del desafío pasa por el modal y sólo desde el puente", () => {
   const panel = source("PrivyPanel.tsx");
-  assert.match(panel, /signMessage\(\{[\s\S]*options: \{ uiOptions: signUiOptions \}/);
+  assert.match(panel, /signMessage\(\{[\s\S]*options: \{ uiOptions: challengeUiOptions \}/);
+  assert.match(source("config.ts"), /challengeUiOptions[\s\S]*"Vincular esta wallet a Onda \(devnet\)/);
   assert.equal((panel.match(/await signMessage\(/g) ?? []).length, 1);
   assert.match(panel, /ondaWalletBridge/);
   assert.doesNotMatch(readFileSync(new URL("../src/mi-wallet.ts", import.meta.url), "utf8"), /signMessage|useSign/);
