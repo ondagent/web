@@ -128,7 +128,8 @@ const miWallet = mountMiWallet($("appShell") as HTMLElement, {
     const info = await optional("/api/v1/server-info", null);
     const network: string = info?.network ?? "devnet";
     const wallets = await optional("/api/v1/wallets", { items: [] });
-    const wallet = (wallets.items ?? []).find((w: any) => w.custody === "non-custodial" || w.provider);
+    const items: any[] = wallets.items ?? [];
+    const wallet = items.find((w: any) => w.custody === "non-custodial") ?? items.find((w: any) => w.provider);
     if (!wallet) return { wallet: null, network, balances: null, receive: null };
     const [balances, receive] = await Promise.all([
       api("GET", `/api/v1/wallets/${encodeURIComponent(wallet.id)}/balances`).then((r) => r.balances ?? []).catch(() => null),
@@ -145,6 +146,7 @@ const miWallet = mountMiWallet($("appShell") as HTMLElement, {
     const bridge = (window as any).ondaWalletBridge;
     if (!bridge?.address) throw Object.assign(new Error(S.walletBindUnavailable), { code: "BRIDGE_UNAVAILABLE" });
     const challenge = await api("POST", "/api/v1/wallets/connected/challenge", { address: bridge.address, network: "devnet" });
+    if (!challenge?.message) throw new Error(S.walletActionFailed);
     const signature = await bridge.signChallenge(challenge.message);
     const bound = await api("POST", "/api/v1/wallets/connected", { address: bridge.address, network: "devnet", signature, nonce: challenge.nonce });
     return { id: bound.id, address: bound.walletAddress, network: bound.network, provider: bound.provider, custody: bound.custody };

@@ -215,3 +215,29 @@ test("el markup no repite ids: Mi Wallet no pisa el panel Phantom existente", ()
   assert.deepEqual([...new Set(dup)], []);
   assert.ok(html.includes('id="miWalletNet"') && html.includes('id="miWalletBalances"'), "Mi Wallet usa ids propios");
 });
+
+test("una wallet sin dirección reconocible se trata como vacía, no como undefined", async () => {
+  const { find, panel, settle } = fixture(base({ load: async () => ({ wallet: { id: "w_02", address: "", network: "devnet" }, network: "devnet", balances: null, receive: null }) }));
+  panel.show();
+  await settle();
+  assert.equal(find("walletEmpty").hidden, false);
+  assert.equal(find("walletBound").hidden, true);
+  assert.equal(find("walletAddressText").textContent, "");
+  assert.equal(find("walletAddressQr").childElementCount, 0);
+});
+
+test("si el alta funciona pero el backend todavía no la lista, se muestra lo que se firmó", async () => {
+  const { find, panel, settle } = fixture(base({
+    load: async () => ({ wallet: null, network: "devnet", balances: null, receive: null }),
+    bind: async () => ({ id: "w_09", address: ADDRESS, network: "devnet", provider: "privy" }),
+  }));
+  panel.show();
+  await settle();
+  find<HTMLButtonElement>("walletBind").click();
+  await settle();
+  assert.equal(find("walletBound").hidden, false);
+  assert.equal(find("walletAddressText").textContent, ADDRESS);
+  assert.ok(find("walletAddressQr").querySelector("svg path"), "el QR sale de la dirección firmada");
+  assert.match(find("miWalletBalances").textContent!, /Sin saldos todavía/);
+  assert.equal(find("miWalletNet").textContent, "Devnet");
+});

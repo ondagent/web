@@ -103,7 +103,7 @@ export function mountWalletPanel(root: HTMLElement, strings: WalletStrings, gate
   let current: WalletState | null = null;
 
   const shown = (el: Element) => !el.classList.contains("hidden") && !el.closest("[hidden]");
-  const focusables = () => [...panel.querySelectorAll<HTMLElement>("button:not([disabled]), [role=tab]")].filter(shown);
+  const focusables = () => [...panel.querySelectorAll<HTMLElement>("button:not([disabled]):not([tabindex=\"-1\"])")].filter(shown);
   const setMsg = (text: string) => { msg.textContent = text; };
 
   function select(index: number) {
@@ -119,6 +119,7 @@ export function mountWalletPanel(root: HTMLElement, strings: WalletStrings, gate
     bound.hidden = true;
     msg.textContent = "";
     retry.classList.add("hidden");
+    networkChip.textContent = "";
     state.textContent = strings.loading;
   }
 
@@ -180,7 +181,7 @@ export function mountWalletPanel(root: HTMLElement, strings: WalletStrings, gate
       current = data;
       state.textContent = "";
       networkChip.textContent = strings.networkLabel(data.wallet?.network ?? data.network);
-      if (!data.wallet) {
+      if (!data.wallet?.address) {
         empty.hidden = false;
         bound.hidden = true;
         select(0);
@@ -254,7 +255,20 @@ export function mountWalletPanel(root: HTMLElement, strings: WalletStrings, gate
   bindBtn.addEventListener("click", async () => {
     bindBtn.disabled = true;
     bindBtn.textContent = strings.binding;
-    try { await gateway.bind(); await refresh(); }
+    try {
+      const info = await gateway.bind();
+      await refresh();
+      if (open && !current?.wallet?.address) {
+        current = { wallet: info, network: info.network, balances: null, receive: null };
+        networkChip.textContent = strings.networkLabel(info.network);
+        empty.hidden = true;
+        bound.hidden = false;
+        fillAddress(info.address);
+        renderBalances(null);
+        renderReceive(null);
+        select(0);
+      }
+    }
     catch (e: any) { setMsg(e?.code === "PROOF_EXPIRED" ? strings.expired : e?.message || strings.actionFailed); }
     finally { bindBtn.disabled = false; bindBtn.textContent = strings.bind; }
   });
