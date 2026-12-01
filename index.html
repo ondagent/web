@@ -17,7 +17,7 @@
     <nav class="tickers" id="ticker" data-i18n-aria="tickerAria" aria-label="Precios en vivo de Jupiter"></nav>
     <div class="mktstate"><span class="mdot" id="liveDot"></span><span id="liveState" data-i18n="livePrices">Precios en vivo · Jupiter</span></div>
     <span class="paper" title="Ejecución simulada sobre un ledger demo. Los precios son reales, de Jupiter."><span data-i18n="paperBadge">Paper · sin plata real</span></span>
-    <div class="account"><button id="langBtn" class="linklike" type="button" aria-label="Language / Idioma">EN</button><button id="tourBtn" class="linklike hidden" type="button"></button><button id="walletBtn" class="linklike hidden" type="button" aria-haspopup="dialog" aria-expanded="false" data-i18n="walletBtn">Wallet</button><button id="accountBtn" class="linklike hidden" type="button" aria-haspopup="dialog" aria-expanded="false" data-i18n="accountBtn">Cuenta</button><span id="who"></span><button id="logout" class="linklike hidden" data-i18n="logout">Salir</button></div>
+    <div class="account"><button id="langBtn" class="linklike" type="button" aria-label="Language / Idioma">EN</button><button id="tourBtn" class="linklike hidden" type="button"></button><button id="walletBtn" class="linklike hidden" type="button" aria-haspopup="dialog" aria-expanded="false" data-i18n="walletBtn">Wallet</button><button id="sendBtn" class="linklike hidden" type="button" aria-haspopup="dialog" aria-expanded="false" data-i18n="sendBtn">Enviar</button><button id="accountBtn" class="linklike hidden" type="button" aria-haspopup="dialog" aria-expanded="false" data-i18n="accountBtn">Cuenta</button><span id="who"></span><button id="logout" class="linklike hidden" data-i18n="logout">Salir</button></div>
   </header>
 
   <div id="demoBanner" class="demo-banner hidden" role="status"><b class="demo-tag" id="demoTag"></b><span id="demoBody"></span><button id="demoLeave" class="linklike" type="button"></button></div>
@@ -260,6 +260,45 @@
       <div class="account-actions">
         <button type="button" id="walletRetry" class="btn-ghost hidden" data-i18n="accountRetry">Reintentar</button>
       </div>
+    </div>
+  </div>
+  <div class="account-panel hidden" id="sendPanel" role="dialog" aria-modal="true" aria-labelledby="sendTitle">
+    <div class="account-card wallet-card">
+      <div class="account-head">
+        <h2 id="sendTitle" data-i18n="sendTitle">Enviar</h2>
+        <button type="button" id="sendClose" class="linklike" data-i18n="accountClose">Cerrar</button>
+      </div>
+      <p class="wallet-net" id="sendNet"></p>
+      <p class="limit-notice" id="sendLimitNotice"></p>
+      <p id="sendState" class="rail-note" role="status"></p>
+      <form id="sendForm" hidden>
+        <p class="rail-note" data-i18n="sendNote">Solo devnet, solo SOL y USDC. Onda no guarda claves: firmás vos en tu wallet.</p>
+        <label class="field"><span data-i18n="sendToLabel">Dirección de destino</span><input id="sendTo" type="text" autocomplete="off" spellcheck="false" required></label>
+        <label class="field"><span data-i18n="sendMintLabel">Activo</span><select id="sendMint"><option value="USDC">USDC</option><option value="SOL">SOL</option></select></label>
+        <label class="field"><span data-i18n="sendAmountLabel">Monto</span><input id="sendAmount" type="text" inputmode="decimal" autocomplete="off" required></label>
+        <p class="rail-note" id="sendBalance"></p>
+        <div class="account-actions"><button type="submit" id="sendReview" class="btn-ghost" data-i18n="sendReview">Revisar envío</button></div>
+      </form>
+      <div id="sendPreview" hidden>
+        <h3 data-i18n="sendPreviewTitle">Revisá antes de firmar</h3>
+        <code id="sendToText" class="wallet-address"></code>
+        <p id="sendNewAddr" class="rail-note"></p>
+        <div id="sendRows"></div>
+        <p id="sendCooldown" class="wallet-warning" hidden></p>
+        <p id="sendWarn" class="wallet-warning"></p>
+        <p id="sendExpires" class="rail-note"></p>
+        <div class="account-actions">
+          <button type="button" id="sendConfirm" class="btn-ghost" data-i18n="sendConfirm">Confirmar y firmar</button>
+          <button type="button" id="sendCancel" class="btn-ghost" data-i18n="sendCancel">Cancelar</button>
+        </div>
+      </div>
+      <div id="sendDone" hidden>
+        <p id="sendDoneText" class="wallet-guide-title"></p>
+        <a id="sendDoneLink" class="rail-note" hidden target="_blank" rel="noreferrer noopener"></a>
+        <div class="account-actions"><button type="button" id="sendDoneClose" class="btn-ghost" data-i18n="sendDoneClose">Listo</button></div>
+      </div>
+      <p id="sendMsg" class="form-msg" role="alert"></p>
+      <div class="account-actions"><button type="button" id="sendRetry" class="btn-ghost hidden" data-i18n="accountRetry">Reintentar</button></div>
     </div>
   </div>
 </div>
