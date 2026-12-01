@@ -12,14 +12,14 @@ const strings = {
   retry: "Reintentar",
   sessionDemo: (h: number) => `Demo · expira en ${h} h`,
   sessionLive: "Iniciada",
-  identityTitle: "Tu cuenta", handleLabel: "Handle", handleSave: "Guardar", handleSaved: "Guardado.",
+  handleSave: "Guardar", handleSaved: "Guardado.",
   verified: "Verificado", unverified: "Sin verificar", resend: "Reenviar", resent: "Reenviado",
-  sessionsTitle: "Sesiones", sessionCurrent: "esta sesión", sessionRevoke: "Cerrar", sessionRevoked: "Cerrada",
-  noSessions: "Sin sesiones", limitsTitle: "Límite",
+  sessionCurrent: "esta sesión", sessionRevoke: "Cerrar", sessionRevoked: "Cerrada",
+  noSessions: "Sin sesiones",
   limitsUsed: (u: string, d: string) => `Usaste ${u} de ${d} hoy`, limitsPerOrder: (a: string) => `hasta ${a} por orden`,
   limitsResets: (w: string) => `se reinicia a las ${w}`,
   limitNotice: "límite provisional de USD 15, revisar antes de abrir al público",
-  dataTitle: "Tus datos", exportData: "Exportar", deleteAccount: "Borrar", deleteWord: "BORRAR",
+  deleteWord: "BORRAR",
   actionFailed: "No se pudo completar.",
 } as AccountStrings;
 

@@ -36,8 +36,8 @@ let liveClosed = false;
 const prevPrices: Record<string, number> = {};
 const sparkPoints: number[] = [];
 
-// Cuenta: sólo email y estado de la sesión actual. Verificación, sesiones
-// revocables, handle y borrado se montan cuando C0 publique sus rutas.
+// Cuenta: la sesión actual y, cuando el backend sirve el contrato C0,
+// verificación, handle, sesiones, límite provisional y datos.
 const account = mountAccountPanel($("appShell") as HTMLElement, {
   loading: S.loading,
   error: S.accountLoadError,
@@ -45,27 +45,20 @@ const account = mountAccountPanel($("appShell") as HTMLElement, {
   retry: S.accountRetry,
   sessionDemo: S.accountSessionDemo,
   sessionLive: S.accountSessionLive,
-  identityTitle: S.accountTitle,
-  handleLabel: S.accountHandleLabel,
   handleSave: S.accountHandleSave,
   handleSaved: S.accountHandleSaved,
   verified: S.accountVerified,
   unverified: S.accountUnverified,
   resend: S.accountResend,
   resent: S.accountResent,
-  sessionsTitle: S.accountSessionsTitle,
   sessionCurrent: S.accountSessionCurrent,
   sessionRevoke: S.accountSessionRevoke,
   sessionRevoked: S.accountSessionRevoked,
   noSessions: S.accountNoSessions,
-  limitsTitle: S.accountLimitsTitle,
   limitsUsed: S.accountLimitsUsed,
   limitsPerOrder: S.accountLimitsPerOrder,
   limitsResets: S.accountLimitsResets,
   limitNotice: S.accountLimitNotice,
-  dataTitle: S.accountDataTitle,
-  exportData: S.accountExport,
-  deleteAccount: S.accountDelete,
   deleteWord: S.accountDeleteWord,
   actionFailed: S.accountActionFailed,
 }, {

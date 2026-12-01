@@ -9,16 +9,14 @@ const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const strings: AccountStrings = {
   loading: "Cargando…", error: "No pude leer tu cuenta.", expired: "Tu sesión venció.", retry: "Reintentar",
   sessionDemo: (h) => `Demo · expira en ${h} h`, sessionLive: "Iniciada",
-  identityTitle: "Tu cuenta", handleLabel: "Handle", handleSave: "Guardar", handleSaved: "Handle actualizado.",
+  handleSave: "Guardar", handleSaved: "Handle actualizado.",
   verified: "Verificado", unverified: "Sin verificar", resend: "Reenviar enlace", resent: "Enlace reenviado",
-  sessionsTitle: "Sesiones abiertas", sessionCurrent: "esta sesión", sessionRevoke: "Cerrar",
+  sessionCurrent: "esta sesión", sessionRevoke: "Cerrar",
   sessionRevoked: "Sesión cerrada", noSessions: "No hay otras sesiones abiertas.",
-  limitsTitle: "Límite de hoy",
   limitsUsed: (used, daily) => `Usaste ${used} de ${daily} hoy`,
   limitsPerOrder: (amount) => `hasta ${amount} por orden`,
   limitsResets: (when) => `se reinicia a las ${when}`,
   limitNotice: "límite provisional de USD 15, revisar antes de abrir al público",
-  dataTitle: "Tus datos", exportData: "Exportar", deleteAccount: "Borrar cuenta",
   deleteWord: "BORRAR", actionFailed: "No se pudo completar.",
 };
 
@@ -162,4 +160,65 @@ test("el handle se guarda y el error del servidor se muestra sin códigos crudos
   find("accountHandleSave").click();
   await flush();
   assert.match(find("accountMsg").textContent!, /handle ya está en uso/);
+});
+
+test("reabrir el panel no duplica los envíos de exportar ni de borrar", async () => {
+  let exported = 0;
+  let deleted = 0;
+  const gateway = base();
+  gateway.exportData = async () => { exported++; };
+  gateway.deleteAccount = async () => { deleted++; };
+  const { find, panel } = fixture(gateway);
+  for (let i = 0; i < 3; i++) {
+    panel.show();
+    await flush(); await flush();
+    panel.close();
+  }
+  panel.show();
+  await flush(); await flush();
+  find("accountExport").click();
+  await flush();
+  const word = find<HTMLInputElement>("accountDeleteWord");
+  word.value = "BORRAR";
+  word.dispatchEvent(new (word.ownerDocument.defaultView as any).Event("input"));
+  find("accountDelete").click();
+  await flush();
+  assert.equal(exported, 1);
+  assert.equal(deleted, 1);
+});
+
+test("un 500 en el límite o en las sesiones no tumba la sesión ya mostrada", async () => {
+  const gateway = base();
+  gateway.limits = async () => { throw Object.assign(new Error("boom"), { status: 500 }); };
+  gateway.sessions = async () => { throw Object.assign(new Error("boom"), { status: 500 }); };
+  const { find, panel } = fixture(gateway);
+  panel.show();
+  await flush(); await flush();
+  assert.equal(find("accountBody").hidden, false);
+  assert.equal(find("accountEmail").textContent, "dino@example.dev");
+  assert.equal(find("accountMsg").textContent, "");
+  assert.equal(find("accountLimits").hidden, true);
+  assert.equal(find("accountSessions").hidden, true);
+});
+
+test("reenviar la verificación vuelve a estar disponible al reabrir", async () => {
+  let resent = 0;
+  const gateway = base();
+  gateway.load = async () => ({ email: "dino@example.dev", demo: false, expiresAt: null, emailVerified: false, handle: "dino" });
+  gateway.resendVerification = async () => { resent++; };
+  const { find, panel } = fixture(gateway);
+  panel.show();
+  await flush(); await flush();
+  find("accountResend").click();
+  await flush();
+  assert.equal(resent, 1);
+  assert.equal((find("accountResend") as HTMLButtonElement).disabled, true);
+  panel.close();
+  panel.show();
+  await flush(); await flush();
+  assert.equal((find("accountResend") as HTMLButtonElement).disabled, false);
+  assert.equal(find("accountResend").textContent, "Reenviar enlace");
+  find("accountResend").click();
+  await flush();
+  assert.equal(resent, 2);
 });

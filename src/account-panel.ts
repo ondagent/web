@@ -26,33 +26,23 @@ export type AccountStrings = {
   retry: string;
   sessionDemo: (hours: number) => string;
   sessionLive: string;
-  identityTitle: string;
-  handleLabel: string;
   handleSave: string;
   handleSaved: string;
   verified: string;
   unverified: string;
   resend: string;
   resent: string;
-  sessionsTitle: string;
   sessionCurrent: string;
   sessionRevoke: string;
   sessionRevoked: string;
   noSessions: string;
-  limitsTitle: string;
   limitsUsed: (used: string, daily: string) => string;
   limitsPerOrder: (amount: string) => string;
   limitsResets: (when: string) => string;
   limitNotice: string;
-  dataTitle: string;
-  exportData: string;
-  deleteAccount: string;
   deleteWord: string;
   actionFailed: string;
 };
-
-const isMissing = (error: any) =>
-  error?.status === 404 || error?.code === "NOT_FOUND" || error?.code === "NOT_IMPLEMENTED";
 
 export function mountAccountPanel(
   root: HTMLElement,
@@ -91,22 +81,30 @@ export function mountAccountPanel(
   let open = false;
   let seq = 0;
   let lastFocus: HTMLElement | null = null;
+  let verifiedNow: boolean | undefined;
 
-  const visible = (el: HTMLElement) => !el.classList.contains("hidden") && !el.closest("[hidden]");
-  const focusables = () => [closeBtn, retry, logoutBtn, handleSave, resend, exportBtn, deleteBtn].filter(visible);
+  const shown = (el: Element) => !el.classList.contains("hidden") && !el.closest("[hidden]");
+  const focusables = () => [...panel.querySelectorAll<HTMLElement>("button, input")].filter((el) => shown(el) && !el.hasAttribute("disabled"));
   const hoursLeft = (iso: string | null) => {
     const ms = iso ? new Date(iso).getTime() - Date.now() : NaN;
     return Number.isFinite(ms) ? Math.max(1, Math.ceil(ms / 3600000)) : 1;
   };
   const setFailed = (text: string) => { msg.textContent = text; };
+  const hide = (el: HTMLElement, hidden: boolean) => { el.hidden = hidden; };
 
   function reset() {
     body.hidden = true;
-    sessionsSec.hidden = true;
-    limitsSec.hidden = true;
-    dataSec.hidden = true;
-    handleRow.hidden = true;
+    hide(sessionsSec, true);
+    hide(limitsSec, true);
+    hide(dataSec, true);
+    hide(handleRow, true);
+    hide(exportBtn, !gateway.exportData);
+    hide(deleteBtn, !gateway.deleteAccount);
     resend.classList.add("hidden");
+    resend.disabled = false;
+    resend.textContent = strings.resend;
+    handleSave.disabled = false;
+    exportBtn.disabled = false;
     deleteBtn.disabled = true;
     deleteInput.value = "";
     retry.classList.add("hidden");
@@ -119,10 +117,11 @@ export function mountAccountPanel(
     try {
       const limits = await gateway.limits();
       if (!open || mine !== seq || !limits) return;
-      limitsBody.textContent = strings.limitsUsed(money(limits.usedTodayUsd), money(limits.dailyUsd));
-      limitsBody.append(
-        Object.assign(doc.createElement("span"), { className: "mut", textContent: ` · ${strings.limitsPerOrder(money(limits.perOrderUsd))}` }),
-      );
+      limitsBody.replaceChildren(doc.createTextNode(strings.limitsUsed(money(limits.usedTodayUsd), money(limits.dailyUsd))));
+      limitsBody.append(Object.assign(doc.createElement("span"), {
+        className: "mut",
+        textContent: ` · ${strings.limitsPerOrder(money(limits.perOrderUsd))}`,
+      }));
       if (limits.window?.resetsAt) {
         limitsBody.append(Object.assign(doc.createElement("span"), {
           className: "mut",
@@ -130,9 +129,9 @@ export function mountAccountPanel(
         }));
       }
       limitsNotice.textContent = limits.notice || strings.limitNotice;
-      limitsSec.hidden = false;
-    } catch (e) {
-      if (!isMissing(e)) throw e;
+      hide(limitsSec, false);
+    } catch {
+      hide(limitsSec, true);
     }
   }
 
@@ -171,9 +170,9 @@ export function mountAccountPanel(
         }
         sessionList.append(item);
       }
-      sessionsSec.hidden = false;
-    } catch (e) {
-      if (!isMissing(e)) throw e;
+      hide(sessionsSec, false);
+    } catch {
+      hide(sessionsSec, true);
     }
   }
 
@@ -184,50 +183,17 @@ export function mountAccountPanel(
     try {
       const data = await gateway.load();
       if (!open || mine !== seq) return;
+      verifiedNow = data.emailVerified;
       email.textContent = data.email;
       kind.textContent = data.demo ? strings.sessionDemo(hoursLeft(data.expiresAt)) : strings.sessionLive;
       verified.textContent = data.emailVerified === false ? strings.unverified : strings.verified;
       verified.classList.toggle("warn", data.emailVerified === false);
-      if (data.emailVerified === false && gateway.resendVerification) {
-        resend.textContent = strings.resend;
-        resend.classList.remove("hidden");
-        resend.addEventListener("click", async () => {
-          resend.disabled = true;
-          try { await gateway.resendVerification!(); resend.textContent = strings.resent; }
-          catch { resend.disabled = false; setFailed(strings.actionFailed); }
-        }, { once: true });
-      }
+      if (data.emailVerified === false && gateway.resendVerification) resend.classList.remove("hidden");
       if (gateway.saveHandle) {
-        handleRow.hidden = false;
+        hide(handleRow, false);
         handle.value = data.handle ?? "";
-        handleSave.addEventListener("click", async () => {
-          const wanted = handle.value.trim();
-          if (!wanted) return;
-          handleSave.disabled = true;
-          try { await gateway.saveHandle!(wanted); setFailed(""); msg.textContent = strings.handleSaved; }
-          catch (e: any) { setFailed(e?.message || strings.actionFailed); }
-          finally { handleSave.disabled = false; }
-        }, { once: true });
       }
-      if (gateway.exportData || gateway.deleteAccount) {
-        dataSec.hidden = false;
-        deleteBtn.disabled = true;
-        deleteInput.addEventListener("input", () => {
-          deleteBtn.disabled = deleteInput.value.trim().toUpperCase() !== strings.deleteWord;
-        });
-        if (gateway.exportData) {
-          exportBtn.addEventListener("click", async () => {
-            exportBtn.disabled = true;
-            try { await gateway.exportData!(); } catch { setFailed(strings.actionFailed); } finally { exportBtn.disabled = false; }
-          });
-        } else exportBtn.classList.add("hidden");
-        if (gateway.deleteAccount) {
-          deleteBtn.addEventListener("click", async () => {
-            deleteBtn.disabled = true;
-            try { await gateway.deleteAccount!(); onLogout(); } catch { deleteBtn.disabled = false; setFailed(strings.actionFailed); }
-          });
-        } else deleteBtn.classList.add("hidden");
-      }
+      if (gateway.exportData || gateway.deleteAccount) hide(dataSec, false);
       body.hidden = false;
       state.textContent = "";
       await Promise.all([renderLimits(mine), renderSessions(mine)]);
@@ -281,6 +247,35 @@ export function mountAccountPanel(
     else if (!event.shiftKey && doc.activeElement === last) { event.preventDefault(); first.focus(); }
   }
 
+  // Listeners atados una sola vez: refrescar no debe multiplicar envíos.
+  handleSave.addEventListener("click", async () => {
+    const wanted = handle.value.trim();
+    if (!wanted || !gateway.saveHandle) return;
+    handleSave.disabled = true;
+    try { await gateway.saveHandle(wanted); msg.textContent = strings.handleSaved; }
+    catch (e: any) { setFailed(e?.message || strings.actionFailed); }
+    finally { handleSave.disabled = false; }
+  });
+  resend.addEventListener("click", async () => {
+    if (!gateway.resendVerification || verifiedNow !== false) return;
+    resend.disabled = true;
+    try { await gateway.resendVerification(); resend.textContent = strings.resent; }
+    catch { resend.disabled = false; setFailed(strings.actionFailed); }
+  });
+  exportBtn.addEventListener("click", async () => {
+    if (!gateway.exportData) return;
+    exportBtn.disabled = true;
+    try { await gateway.exportData(); } catch { setFailed(strings.actionFailed); } finally { exportBtn.disabled = false; }
+  });
+  deleteInput.addEventListener("input", () => {
+    deleteBtn.disabled = deleteInput.value.trim().toUpperCase() !== strings.deleteWord;
+  });
+  deleteBtn.addEventListener("click", async () => {
+    if (!gateway.deleteAccount || deleteInput.value.trim().toUpperCase() !== strings.deleteWord) return;
+    deleteBtn.disabled = true;
+    try { await gateway.deleteAccount(); onLogout(); }
+    catch { deleteBtn.disabled = false; setFailed(strings.actionFailed); }
+  });
   trigger.addEventListener("click", show);
   closeBtn.addEventListener("click", close);
   retry.addEventListener("click", () => { void refresh(); });
