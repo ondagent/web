@@ -6,6 +6,7 @@ import { createTour, tourSeen } from "./tour";
 import { mountAgentPanel } from "./agent-panel";
 import { mountChatWorkspace } from "./chat-workspace";
 import { mountPlanPage, mountPlanUnavailable, planCheckText, planErrorText, planTriggerLabel } from "./paper-plan";
+import { mountAccountPanel } from "./account-panel";
 import { SigningError, loadWeb3Codec, signAndSubmit } from "./signed-execution";
 const D = IS_EN ? DEN : DES;
 const API = import.meta.env.VITE_API_URL ?? "";
@@ -34,6 +35,21 @@ let liveTimer: any = null;
 let liveClosed = false;
 const prevPrices: Record<string, number> = {};
 const sparkPoints: number[] = [];
+
+// Cuenta: sólo email y estado de la sesión actual. Verificación, sesiones
+// revocables, handle y borrado se montan cuando C0 publique sus rutas.
+const account = mountAccountPanel($("appShell") as HTMLElement, {
+  loading: S.loading,
+  error: S.accountLoadError,
+  expired: S.accountExpired,
+  retry: S.accountRetry,
+  sessionDemo: S.accountSessionDemo,
+  sessionLive: S.accountSessionLive,
+}, async () => {
+  const j = await api("GET", "/api/v1/me");
+  csrf = j.csrfToken;
+  return { email: String(j.email ?? ""), demo: !!j.demo, expiresAt: j.demo?.expiresAt ?? null };
+}, () => $("logout").click());
 
 const NAMES: Record<string, string> = { SPYx: "S&P 500", AAPLx: "Apple", NVDAx: "Nvidia" };
 const UNDERLYING: Record<string, string> = { SPYx: "SPY", AAPLx: "AAPL", NVDAx: "NVDA" };
@@ -852,6 +868,7 @@ function showApp(email: string, demo: { expiresAt: string } | null = null, planV
   if (!tourSeen(localStorage)) setTimeout(() => tour.start(), 700);
   $("who").textContent = email;
   $("logout").classList.remove("hidden");
+  account.showTrigger();
   $("authPanel").classList.add("hidden");
   connectedWallet.show();
   privyWallet.show();

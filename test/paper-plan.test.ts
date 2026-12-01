@@ -13,6 +13,13 @@ const MONTH = {
   revisions: [{ plan: PLAN, targetBuyUsd: "10.000000", targetReached: true }, { plan: HISTORY[1], targetBuyUsd: "0.000000", targetReached: null }],
   fees: { knownLamports: "9007199254740993", totalLamports: null, fillsWithKnownFee: 1, fillsWithoutKnownFee: 1 },
 };
+// The screen opens on the current UTC month, so the fixtures follow the clock
+// instead of pinning a month that stops matching once the year turns.
+const CURRENT = new Date().toISOString().slice(0, 7);
+const FUTURE = (() => {
+  const [year, month] = CURRENT.split("-").map(Number);
+  return month === 12 ? `${year + 1}-01` : `${year}-${String(month + 1).padStart(2, "0")}`;
+})();
 const flush = () => new Promise(resolve => setTimeout(resolve, 0));
 
 function mount(opts: { plan?: any; history?: any[]; month?: any; post?: (body: any) => Promise<any>; en?: boolean; offers?: any[]; prepare?: (path: string) => Promise<any> } = {}) {
@@ -23,8 +30,8 @@ function mount(opts: { plan?: any; history?: any[]; month?: any; post?: (body: a
     calls.push({ method, path, body });
     if (path.startsWith("/api/v1/paper-plan/offers/") && method === "POST") return opts.prepare ? opts.prepare(path) : { confirmationId: "c-1", signingPath: "/confirm/c-1" };
     if (method === "POST") return opts.post ? opts.post(body) : { mode: "paper", plan: PLAN };
-    if (path === "/api/v1/paper-plan/month?month=2026-11") return opts.month ?? MONTH;
-    if (path === "/api/v1/paper-plan/month?month=2026-12") throw Object.assign(new Error("server said"), { code: "PLAN_MONTH_INVALID" });
+    if (path === `/api/v1/paper-plan/month?month=${CURRENT}`) return opts.month ?? { ...MONTH, month: CURRENT };
+    if (path === `/api/v1/paper-plan/month?month=${FUTURE}`) throw Object.assign(new Error("server said"), { code: "PLAN_MONTH_INVALID" });
     if (path === "/api/v1/paper-plan/month?month=2026-10") throw Object.assign(new Error("No se pudo verificar tu plan paper."), { code: "PLAN_DATA_UNAVAILABLE" });
     if (path === "/api/v1/paper-plan/revisions") return { mode: "paper", items: opts.history ?? HISTORY };
     if (path === "/api/v1/paper-plan/offers") return { mode: "paper", items: opts.offers ?? [] };
@@ -89,7 +96,8 @@ test("a server code never reaches the reader raw, in either language", async () 
   await flush();
   assert.match(q(".plan-report-body").textContent!, /a balance, quote detail or current price is missing/);
   assert.doesNotMatch(q(".plan-report-body").textContent!, /No se pudo verificar/);
-  month.value = "12";
+  month.value = FUTURE.slice(5);
+  year.value = FUTURE.slice(0, 4);
   month.dispatchEvent(new dom.window.Event("change"));
   await flush();
   assert.match(q(".plan-report-body").textContent!, /Choose a valid month/);

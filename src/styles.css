@@ -480,3 +480,20 @@ button.posrow:hover{background:var(--panel)}
 .receipt.chain .checkic { background: var(--green); }
 .receipt.chain.pending .rhead .ttl { opacity: 0.85; }
 .receipt.chain a { color: inherit; text-decoration: underline; word-break: break-all; }
+
+/* ---------- Cuenta (AGEN-31): sesión y estado, sin dinero real ---------- */
+.account-panel{position:fixed;inset:0;z-index:60;display:flex;align-items:flex-start;justify-content:center;padding:72px 16px 16px;background:rgba(4,5,7,.6)}
+.account-card{width:min(460px,100%);background:var(--panel2);border:1px solid var(--line2);border-radius:var(--radius);padding:16px 18px 14px;box-shadow:0 18px 50px rgba(0,0,0,.55)}
+.account-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.account-head h2{font-size:15px;font-weight:650}
+.account-head .linklike{min-height:44px;display:inline-flex;align-items:center;padding:0 4px}
+.account-body{margin-top:12px;display:flex;flex-direction:column;gap:2px}
+.account-body .drow{margin:0;padding:9px 0;border-bottom:1px solid var(--line)}
+.account-body .drow:last-child{border-bottom:0}
+.account-body .v{font-weight:600;word-break:break-word;text-align:right}
+.account-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:6px}
+@media (max-width:820px){
+  .account-panel{padding:64px 12px 12px}
+  .account-card{padding:14px 14px 12px}
+  .account-actions .btn-ghost{flex:1}
+}
