@@ -45,11 +45,55 @@ const account = mountAccountPanel($("appShell") as HTMLElement, {
   retry: S.accountRetry,
   sessionDemo: S.accountSessionDemo,
   sessionLive: S.accountSessionLive,
-}, async () => {
-  const j = await api("GET", "/api/v1/me");
-  csrf = j.csrfToken;
-  return { email: String(j.email ?? ""), demo: !!j.demo, expiresAt: j.demo?.expiresAt ?? null };
-}, () => $("logout").click());
+  identityTitle: S.accountTitle,
+  handleLabel: S.accountHandleLabel,
+  handleSave: S.accountHandleSave,
+  handleSaved: S.accountHandleSaved,
+  verified: S.accountVerified,
+  unverified: S.accountUnverified,
+  resend: S.accountResend,
+  resent: S.accountResent,
+  sessionsTitle: S.accountSessionsTitle,
+  sessionCurrent: S.accountSessionCurrent,
+  sessionRevoke: S.accountSessionRevoke,
+  sessionRevoked: S.accountSessionRevoked,
+  noSessions: S.accountNoSessions,
+  limitsTitle: S.accountLimitsTitle,
+  limitsUsed: S.accountLimitsUsed,
+  limitsPerOrder: S.accountLimitsPerOrder,
+  limitsResets: S.accountLimitsResets,
+  limitNotice: S.accountLimitNotice,
+  dataTitle: S.accountDataTitle,
+  exportData: S.accountExport,
+  deleteAccount: S.accountDelete,
+  deleteWord: S.accountDeleteWord,
+  actionFailed: S.accountActionFailed,
+}, {
+  load: async () => {
+    const j = await api("GET", "/api/v1/me");
+    csrf = j.csrfToken;
+    return {
+      email: String(j.email ?? ""),
+      demo: !!j.demo,
+      expiresAt: j.demo?.expiresAt ?? null,
+      emailVerified: typeof j.emailVerified === "boolean" ? j.emailVerified : undefined,
+      handle: j.handle ?? null,
+    };
+  },
+  limits: () => api("GET", "/api/v1/me/limits"),
+  sessions: async () => (await api("GET", "/api/v1/settings/sessions")).items ?? [],
+  revokeSession: async (id) => { await api("DELETE", `/api/v1/settings/sessions/${encodeURIComponent(id)}`); },
+  saveHandle: async (handle) => { await api("PATCH", "/api/v1/me", { handle }); },
+  resendVerification: async () => { await api("POST", "/api/v1/auth/resend-verification"); },
+  exportData: async () => {
+    const data = await api("GET", "/api/v1/me/export");
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+    const link = document.createElement("a");
+    link.href = url; link.download = "onda-cuenta.json"; link.click();
+    URL.revokeObjectURL(url);
+  },
+  deleteAccount: async () => { await api("DELETE", "/api/v1/me"); },
+}, () => $("logout").click(), (usd) => usd.toLocaleString(LOCALE, { style: "currency", currency: "USD" }));
 
 const NAMES: Record<string, string> = { SPYx: "S&P 500", AAPLx: "Apple", NVDAx: "Nvidia" };
 const UNDERLYING: Record<string, string> = { SPYx: "SPY", AAPLx: "AAPL", NVDAx: "NVDA" };

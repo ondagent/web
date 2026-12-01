@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { JSDOM } from "jsdom";
-import { mountAccountPanel, type AccountSession } from "../src/account-panel.ts";
+import { mountAccountPanel, type AccountData, type AccountStrings } from "../src/account-panel.ts";
 
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const strings = {
@@ -12,13 +12,22 @@ const strings = {
   retry: "Reintentar",
   sessionDemo: (h: number) => `Demo · expira en ${h} h`,
   sessionLive: "Iniciada",
-};
+  identityTitle: "Tu cuenta", handleLabel: "Handle", handleSave: "Guardar", handleSaved: "Guardado.",
+  verified: "Verificado", unverified: "Sin verificar", resend: "Reenviar", resent: "Reenviado",
+  sessionsTitle: "Sesiones", sessionCurrent: "esta sesión", sessionRevoke: "Cerrar", sessionRevoked: "Cerrada",
+  noSessions: "Sin sesiones", limitsTitle: "Límite",
+  limitsUsed: (u: string, d: string) => `Usaste ${u} de ${d} hoy`, limitsPerOrder: (a: string) => `hasta ${a} por orden`,
+  limitsResets: (w: string) => `se reinicia a las ${w}`,
+  limitNotice: "límite provisional de USD 15, revisar antes de abrir al público",
+  dataTitle: "Tus datos", exportData: "Exportar", deleteAccount: "Borrar", deleteWord: "BORRAR",
+  actionFailed: "No se pudo completar.",
+} as AccountStrings;
 
-function fixture(load: () => Promise<AccountSession>) {
+function fixture(load: () => Promise<AccountData>) {
   const { window } = new JSDOM(html);
   const find = <T extends HTMLElement = HTMLElement>(id: string) => window.document.getElementById(id)! as T;
   let logouts = 0;
-  const panel = mountAccountPanel(find("appShell"), strings, load, () => { logouts++; });
+  const panel = mountAccountPanel(find("appShell"), strings, { load }, () => { logouts++; }, (usd) => `US$ ${usd.toFixed(2)}`);
   const key = (el: HTMLElement, k: string, init: KeyboardEventInit = {}) => el.dispatchEvent(new window.KeyboardEvent("keydown", { key: k, cancelable: true, bubbles: true, ...init }));
   return { find, doc: window.document, panel, key, logouts: () => logouts };
 }
@@ -47,7 +56,10 @@ test("una sesión demo dice cuánto le queda y nada más", async () => {
   panel.show();
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(find("accountSessionKind").textContent, strings.sessionDemo(3));
-  assert.ok(!/verificad|sesiones|handle|borrar/i.test(find("accountPanel").textContent ?? ""));
+  for (const id of ["accountLimits", "accountSessions", "accountData", "accountHandleRow"]) {
+    assert.equal(find(id).hidden, true, id + " no debe mostrarse sin contrato");
+  }
+  assert.equal(find("accountVerified").textContent, strings.verified);
 });
 
 test("un error de lectura se anuncia y se puede reintentar", async () => {

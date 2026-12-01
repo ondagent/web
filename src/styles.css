@@ -482,7 +482,7 @@ button.posrow:hover{background:var(--panel)}
 .receipt.chain a { color: inherit; text-decoration: underline; word-break: break-all; }
 
 /* ---------- Cuenta (AGEN-31): sesión y estado, sin dinero real ---------- */
-.account-panel{position:fixed;inset:0;z-index:60;display:flex;align-items:flex-start;justify-content:center;padding:72px 16px 16px;background:rgba(4,5,7,.6)}
+.account-panel{position:fixed;inset:0;z-index:60;display:flex;align-items:flex-start;justify-content:center;padding:72px 16px 16px;background:rgba(4,5,7,.6);overflow-y:auto}
 .account-card{width:min(460px,100%);background:var(--panel2);border:1px solid var(--line2);border-radius:var(--radius);padding:16px 18px 14px;box-shadow:0 18px 50px rgba(0,0,0,.55)}
 .account-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .account-head h2{font-size:15px;font-weight:650}
@@ -496,4 +496,18 @@ button.posrow:hover{background:var(--panel)}
   .account-panel{padding:64px 12px 12px}
   .account-card{padding:14px 14px 12px}
   .account-actions .btn-ghost{flex:1}
+  .account-panel .linklike{min-height:44px;display:inline-flex;align-items:center}
 }
+
+/* ---------- Cuenta: secciones de C0 ---------- */
+.account-sec{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.account-sec h3{font-size:12.5px;font-weight:650;color:var(--muted);letter-spacing:.02em;margin-bottom:8px}
+.account-handle{display:flex;align-items:center;gap:8px;justify-content:flex-end}
+.account-handle input{background:var(--inset);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:14px;min-height:44px;width:150px;color:var(--text)}
+.account-sessions{display:flex;flex-direction:column;gap:2px}
+.account-session{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:12.5px}
+.account-session:last-child{border-bottom:0}
+.limit-notice{margin-top:6px;font-size:12.5px;line-height:1.45;color:var(--amber)}
+#accountVerified.warn{color:var(--amber)}
+#accountDeleteWord{background:var(--inset);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:14px;min-height:44px;width:120px;color:var(--text)}
+.btn-ghost.danger:hover{border-color:rgba(242,118,118,.6);color:var(--red)}

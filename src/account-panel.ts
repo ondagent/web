@@ -1,7 +1,23 @@
-// Cuenta (AGEN-31): lo único que el contrato actual permite mostrar sin inventar
-// rutas ni estados. Verificación de email, sesiones revocables, handle y borrado
-// llegan con C0; hasta entonces no hay control que las insinúe.
-export type AccountSession = { email: string; demo: boolean; expiresAt: string | null };
+// Cuenta (AGEN-31): la sesión que ya devuelve /me, más las secciones de C0
+// cuando el backend las sirve. Cada bloque se dibuja sólo si su request
+// responde; con el contrato viejo (404) el panel queda exactamente como antes.
+export type AccountData = { email: string; demo: boolean; expiresAt: string | null; emailVerified?: boolean; handle?: string | null };
+export type AccountLimits = {
+  dailyUsd: number; perOrderUsd: number; usedTodayUsd: number; remainingTodayUsd: number;
+  provisional: boolean; notice: string; window?: { resetsAt?: string };
+};
+export type AccountSessionRow = { id: string; createdAt: string; userAgent?: string; ip?: string; current?: boolean };
+
+export type AccountGateway = {
+  load: () => Promise<AccountData>;
+  limits?: () => Promise<AccountLimits | null>;
+  sessions?: () => Promise<AccountSessionRow[] | null>;
+  revokeSession?: (id: string) => Promise<void>;
+  saveHandle?: (handle: string) => Promise<void>;
+  resendVerification?: () => Promise<void>;
+  exportData?: () => Promise<void>;
+  deleteAccount?: () => Promise<void>;
+};
 
 export type AccountStrings = {
   loading: string;
@@ -10,13 +26,40 @@ export type AccountStrings = {
   retry: string;
   sessionDemo: (hours: number) => string;
   sessionLive: string;
+  identityTitle: string;
+  handleLabel: string;
+  handleSave: string;
+  handleSaved: string;
+  verified: string;
+  unverified: string;
+  resend: string;
+  resent: string;
+  sessionsTitle: string;
+  sessionCurrent: string;
+  sessionRevoke: string;
+  sessionRevoked: string;
+  noSessions: string;
+  limitsTitle: string;
+  limitsUsed: (used: string, daily: string) => string;
+  limitsPerOrder: (amount: string) => string;
+  limitsResets: (when: string) => string;
+  limitNotice: string;
+  dataTitle: string;
+  exportData: string;
+  deleteAccount: string;
+  deleteWord: string;
+  actionFailed: string;
 };
+
+const isMissing = (error: any) =>
+  error?.status === 404 || error?.code === "NOT_FOUND" || error?.code === "NOT_IMPLEMENTED";
 
 export function mountAccountPanel(
   root: HTMLElement,
   strings: AccountStrings,
-  load: () => Promise<AccountSession>,
+  gateway: AccountGateway,
   onLogout: () => void,
+  money: (usd: number) => string,
 ) {
   const find = <T extends HTMLElement = HTMLElement>(id: string) => root.querySelector<T>(`#${id}`)!;
   const doc = root.ownerDocument;
@@ -25,36 +68,169 @@ export function mountAccountPanel(
   const email = find("accountEmail");
   const kind = find("accountSessionKind");
   const body = find("accountBody");
+  const verified = find("accountVerified");
+  const handleRow = find("accountHandleRow");
+  const handle = find<HTMLInputElement>("accountHandle");
+  const handleSave = find<HTMLButtonElement>("accountHandleSave");
+  const resend = find<HTMLButtonElement>("accountResend");
+  const sessionsSec = find("accountSessions");
+  const sessionList = find("accountSessionList");
+  const limitsSec = find("accountLimits");
+  const limitsBody = find("accountLimitsBody");
+  const limitsNotice = find("accountLimitNotice");
+  const dataSec = find("accountData");
+  const exportBtn = find<HTMLButtonElement>("accountExport");
+  const deleteBtn = find<HTMLButtonElement>("accountDelete");
+  const deleteInput = find<HTMLInputElement>("accountDeleteWord");
   const state = find("accountState");
   const msg = find("accountMsg");
   const retry = find<HTMLButtonElement>("accountRetry");
   const closeBtn = find<HTMLButtonElement>("accountClose");
-  const page = root.querySelector<HTMLElement>(".main");
   const logoutBtn = find<HTMLButtonElement>("accountLogout");
+  const page = root.querySelector<HTMLElement>(".main");
   let open = false;
   let seq = 0;
   let lastFocus: HTMLElement | null = null;
 
-  const focusables = () => [closeBtn, retry, logoutBtn].filter((el) => !el.classList.contains("hidden") && !el.hasAttribute("hidden"));
+  const visible = (el: HTMLElement) => !el.classList.contains("hidden") && !el.closest("[hidden]");
+  const focusables = () => [closeBtn, retry, logoutBtn, handleSave, resend, exportBtn, deleteBtn].filter(visible);
   const hoursLeft = (iso: string | null) => {
     const ms = iso ? new Date(iso).getTime() - Date.now() : NaN;
     return Number.isFinite(ms) ? Math.max(1, Math.ceil(ms / 3600000)) : 1;
   };
+  const setFailed = (text: string) => { msg.textContent = text; };
 
-  async function refresh() {
-    const mine = ++seq;
+  function reset() {
     body.hidden = true;
+    sessionsSec.hidden = true;
+    limitsSec.hidden = true;
+    dataSec.hidden = true;
+    handleRow.hidden = true;
+    resend.classList.add("hidden");
+    deleteBtn.disabled = true;
+    deleteInput.value = "";
     retry.classList.add("hidden");
     msg.textContent = "";
     state.textContent = strings.loading;
+  }
+
+  async function renderLimits(mine: number) {
+    if (!gateway.limits) return;
+    try {
+      const limits = await gateway.limits();
+      if (!open || mine !== seq || !limits) return;
+      limitsBody.textContent = strings.limitsUsed(money(limits.usedTodayUsd), money(limits.dailyUsd));
+      limitsBody.append(
+        Object.assign(doc.createElement("span"), { className: "mut", textContent: ` · ${strings.limitsPerOrder(money(limits.perOrderUsd))}` }),
+      );
+      if (limits.window?.resetsAt) {
+        limitsBody.append(Object.assign(doc.createElement("span"), {
+          className: "mut",
+          textContent: ` · ${strings.limitsResets(new Date(limits.window.resetsAt).toISOString().slice(11, 16) + " UTC")}`,
+        }));
+      }
+      limitsNotice.textContent = limits.notice || strings.limitNotice;
+      limitsSec.hidden = false;
+    } catch (e) {
+      if (!isMissing(e)) throw e;
+    }
+  }
+
+  async function renderSessions(mine: number) {
+    if (!gateway.sessions) return;
+    try {
+      const rows = await gateway.sessions();
+      if (!open || mine !== seq || !rows) return;
+      sessionList.replaceChildren();
+      if (!rows.length) {
+        sessionList.append(Object.assign(doc.createElement("p"), { className: "rail-note", textContent: strings.noSessions }));
+      }
+      for (const row of rows) {
+        const item = doc.createElement("div");
+        item.className = "account-session";
+        item.append(Object.assign(doc.createElement("span"), {
+          className: "mut",
+          textContent: [row.userAgent, row.ip, row.current ? strings.sessionCurrent : ""].filter(Boolean).join(" · "),
+        }));
+        if (!row.current && gateway.revokeSession) {
+          const revoke = doc.createElement("button");
+          revoke.type = "button";
+          revoke.className = "linklike";
+          revoke.textContent = strings.sessionRevoke;
+          revoke.addEventListener("click", async () => {
+            revoke.disabled = true;
+            try {
+              await gateway.revokeSession!(row.id);
+              item.replaceChildren(Object.assign(doc.createElement("span"), { className: "mut", textContent: strings.sessionRevoked }));
+            } catch {
+              revoke.disabled = false;
+              setFailed(strings.actionFailed);
+            }
+          });
+          item.append(revoke);
+        }
+        sessionList.append(item);
+      }
+      sessionsSec.hidden = false;
+    } catch (e) {
+      if (!isMissing(e)) throw e;
+    }
+  }
+
+  async function refresh() {
+    const mine = ++seq;
+    reset();
     panel.setAttribute("aria-busy", "true");
     try {
-      const session = await load();
+      const data = await gateway.load();
       if (!open || mine !== seq) return;
-      email.textContent = session.email;
-      kind.textContent = session.demo ? strings.sessionDemo(hoursLeft(session.expiresAt)) : strings.sessionLive;
-      state.textContent = "";
+      email.textContent = data.email;
+      kind.textContent = data.demo ? strings.sessionDemo(hoursLeft(data.expiresAt)) : strings.sessionLive;
+      verified.textContent = data.emailVerified === false ? strings.unverified : strings.verified;
+      verified.classList.toggle("warn", data.emailVerified === false);
+      if (data.emailVerified === false && gateway.resendVerification) {
+        resend.textContent = strings.resend;
+        resend.classList.remove("hidden");
+        resend.addEventListener("click", async () => {
+          resend.disabled = true;
+          try { await gateway.resendVerification!(); resend.textContent = strings.resent; }
+          catch { resend.disabled = false; setFailed(strings.actionFailed); }
+        }, { once: true });
+      }
+      if (gateway.saveHandle) {
+        handleRow.hidden = false;
+        handle.value = data.handle ?? "";
+        handleSave.addEventListener("click", async () => {
+          const wanted = handle.value.trim();
+          if (!wanted) return;
+          handleSave.disabled = true;
+          try { await gateway.saveHandle!(wanted); setFailed(""); msg.textContent = strings.handleSaved; }
+          catch (e: any) { setFailed(e?.message || strings.actionFailed); }
+          finally { handleSave.disabled = false; }
+        }, { once: true });
+      }
+      if (gateway.exportData || gateway.deleteAccount) {
+        dataSec.hidden = false;
+        deleteBtn.disabled = true;
+        deleteInput.addEventListener("input", () => {
+          deleteBtn.disabled = deleteInput.value.trim().toUpperCase() !== strings.deleteWord;
+        });
+        if (gateway.exportData) {
+          exportBtn.addEventListener("click", async () => {
+            exportBtn.disabled = true;
+            try { await gateway.exportData!(); } catch { setFailed(strings.actionFailed); } finally { exportBtn.disabled = false; }
+          });
+        } else exportBtn.classList.add("hidden");
+        if (gateway.deleteAccount) {
+          deleteBtn.addEventListener("click", async () => {
+            deleteBtn.disabled = true;
+            try { await gateway.deleteAccount!(); onLogout(); } catch { deleteBtn.disabled = false; setFailed(strings.actionFailed); }
+          });
+        } else deleteBtn.classList.add("hidden");
+      }
       body.hidden = false;
+      state.textContent = "";
+      await Promise.all([renderLimits(mine), renderSessions(mine)]);
       closeBtn.focus({ preventScroll: true });
     } catch (e: any) {
       if (!open || mine !== seq) return;
@@ -89,9 +265,8 @@ export function mountAccountPanel(
     trigger.setAttribute("aria-expanded", "false");
     page?.removeAttribute("inert");
     body.hidden = true;
-    retry.classList.add("hidden");
-    msg.textContent = "";
     state.textContent = "";
+    msg.textContent = "";
     lastFocus?.focus({ preventScroll: true });
   }
 
@@ -110,7 +285,7 @@ export function mountAccountPanel(
   closeBtn.addEventListener("click", close);
   retry.addEventListener("click", () => { void refresh(); });
   logoutBtn.addEventListener("click", () => onLogout());
-
   trigger.setAttribute("aria-expanded", "false");
+
   return { show, close, showTrigger: () => trigger.classList.remove("hidden") };
 }
