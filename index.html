@@ -17,7 +17,7 @@
     <nav class="tickers" id="ticker" data-i18n-aria="tickerAria" aria-label="Precios en vivo de Jupiter"></nav>
     <div class="mktstate"><span class="mdot" id="liveDot"></span><span id="liveState" data-i18n="livePrices">Precios en vivo · Jupiter</span></div>
     <span class="paper" title="Ejecución simulada sobre un ledger demo. Los precios son reales, de Jupiter."><span data-i18n="paperBadge">Paper · sin plata real</span></span>
-    <div class="account"><button id="langBtn" class="linklike" type="button" aria-label="Language / Idioma">EN</button><button id="tourBtn" class="linklike hidden" type="button"></button><span id="who"></span><button id="logout" class="linklike hidden" data-i18n="logout">Salir</button></div>
+    <div class="account"><button id="langBtn" class="linklike" type="button" aria-label="Language / Idioma">EN</button><button id="tourBtn" class="linklike hidden" type="button"></button><button id="accountBtn" class="linklike hidden" type="button" aria-haspopup="dialog" aria-expanded="false" data-i18n="accountBtn">Cuenta</button><span id="who"></span><button id="logout" class="linklike hidden" data-i18n="logout">Salir</button></div>
   </header>
 
   <div id="demoBanner" class="demo-banner hidden" role="status"><b class="demo-tag" id="demoTag"></b><span id="demoBody"></span><button id="demoLeave" class="linklike" type="button"></button></div>
@@ -161,6 +161,26 @@
         <div id="history" class="ledger"></div>
       </div>
     </aside>
+  </div>
+
+  <div class="account-panel hidden" id="accountPanel" role="dialog" aria-modal="true" aria-labelledby="accountTitle">
+    <div class="account-card">
+      <div class="account-head">
+        <h2 id="accountTitle" data-i18n="accountTitle">Tu cuenta</h2>
+        <button type="button" id="accountClose" class="linklike" data-i18n="accountClose">Cerrar</button>
+      </div>
+      <p id="accountState" class="rail-note" role="status"></p>
+      <div id="accountBody" class="account-body" hidden>
+        <div class="drow"><span class="k" data-i18n="accountEmailLabel">Email de la sesión</span><span class="v" id="accountEmail"></span></div>
+        <div class="drow"><span class="k" data-i18n="accountSessionLabel">Sesión</span><span class="v" id="accountSessionKind"></span></div>
+      </div>
+      <p id="accountModeNote" class="rail-note" data-i18n="accountModeNote">Entorno paper. Esta cuenta no tiene dinero real ni claves.</p>
+      <p id="accountMsg" class="form-msg" role="alert"></p>
+      <div class="account-actions">
+        <button type="button" id="accountLogout" class="btn-ghost" data-i18n="logout">Salir</button>
+        <button type="button" id="accountRetry" class="btn-ghost hidden" data-i18n="accountRetry">Reintentar</button>
+      </div>
+    </div>
   </div>
 </div>
 <script type="module" src="/src/main.ts"></script>
