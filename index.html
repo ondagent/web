@@ -17,7 +17,7 @@
     <nav class="tickers" id="ticker" data-i18n-aria="tickerAria" aria-label="Precios en vivo de Jupiter"></nav>
     <div class="mktstate"><span class="mdot" id="liveDot"></span><span id="liveState" data-i18n="livePrices">Precios en vivo · Jupiter</span></div>
     <span class="paper" title="Ejecución simulada sobre un ledger demo. Los precios son reales, de Jupiter."><span data-i18n="paperBadge">Paper · sin plata real</span></span>
-    <div class="account"><button id="langBtn" class="linklike" type="button" aria-label="Language / Idioma">EN</button><button id="tourBtn" class="linklike hidden" type="button"></button><button id="accountBtn" class="linklike hidden" type="button" aria-haspopup="dialog" aria-expanded="false" data-i18n="accountBtn">Cuenta</button><span id="who"></span><button id="logout" class="linklike hidden" data-i18n="logout">Salir</button></div>
+    <div class="account"><button id="langBtn" class="linklike" type="button" aria-label="Language / Idioma">EN</button><button id="tourBtn" class="linklike hidden" type="button"></button><button id="walletBtn" class="linklike hidden" type="button" aria-haspopup="dialog" aria-expanded="false" data-i18n="walletBtn">Wallet</button><button id="accountBtn" class="linklike hidden" type="button" aria-haspopup="dialog" aria-expanded="false" data-i18n="accountBtn">Cuenta</button><span id="who"></span><button id="logout" class="linklike hidden" data-i18n="logout">Salir</button></div>
   </header>
 
   <div id="demoBanner" class="demo-banner hidden" role="status"><b class="demo-tag" id="demoTag"></b><span id="demoBody"></span><button id="demoLeave" class="linklike" type="button"></button></div>
@@ -207,6 +207,58 @@
       <div class="account-actions">
         <button type="button" id="accountLogout" class="btn-ghost" data-i18n="logout">Salir</button>
         <button type="button" id="accountRetry" class="btn-ghost hidden" data-i18n="accountRetry">Reintentar</button>
+      </div>
+    </div>
+  </div>
+  <div class="account-panel hidden" id="walletPanel" role="dialog" aria-modal="true" aria-labelledby="walletTitle">
+    <div class="account-card wallet-card">
+      <div class="account-head">
+        <h2 id="walletTitle" data-i18n="walletTitle">Mi wallet</h2>
+        <button type="button" id="walletClose" class="linklike" data-i18n="accountClose">Cerrar</button>
+      </div>
+      <div class="wallet-tabs" role="tablist" aria-label="Wallet">
+        <button type="button" id="walletTabWallet" role="tab" aria-selected="true" aria-controls="walletViewWallet" data-i18n="walletTab">Mi wallet</button>
+        <button type="button" id="walletTabReceive" role="tab" aria-selected="false" aria-controls="walletViewReceive" tabindex="-1" data-i18n="receiveTab">Recibir</button>
+      </div>
+      <p class="wallet-net" id="miWalletNet"></p>
+      <p id="walletState" class="rail-note" role="status"></p>
+
+      <div id="walletViewWallet" role="tabpanel" aria-labelledby="walletTabWallet">
+        <div id="walletEmpty" hidden>
+          <p class="wallet-guide-title" data-i18n="walletEmptyTitle">Todavía no vinculaste una wallet</p>
+          <p class="rail-note" data-i18n="walletEmptyBody">Onda no custodia claves: creás la wallet en tu propio navegador y la vinculás firmando un desafío.</p>
+          <button type="button" id="walletBind" class="btn-ghost" data-i18n="walletBind">Vincular wallet devnet</button>
+        </div>
+        <div id="walletBound" hidden>
+          <p class="wallet-address-label" data-i18n="walletAddressLabel">Dirección</p>
+          <code id="walletAddressText" class="wallet-address"></code>
+          <div class="wallet-qr" id="walletAddressQr"></div>
+          <div class="account-actions"><button type="button" id="walletCopy" class="btn-ghost" data-i18n="walletCopy">Copiar dirección</button></div>
+          <h3 data-i18n="walletBalancesTitle">Saldos devnet</h3>
+          <div id="miWalletBalances"></div>
+          <p class="wallet-warning" id="walletGasNote" hidden data-i18n="walletNoGas">Esta wallet no tiene SOL: sin SOL no puede pagar el gas de un envío.</p>
+          <p class="rail-note" data-i18n="walletUnbindHint">Desvincular no borra tu historial ni mueve fondos.</p>
+          <button type="button" id="walletUnbind" class="btn-ghost" data-i18n="walletUnbind">Desvincular</button>
+        </div>
+      </div>
+
+      <div id="walletViewReceive" role="tabpanel" aria-labelledby="walletTabReceive" hidden>
+        <div class="wallet-qr" id="receiveQr"></div>
+        <code id="receiveAddress" class="wallet-address"></code>
+        <div class="account-actions"><button type="button" id="receiveCopy" class="btn-ghost" data-i18n="walletCopy">Copiar dirección</button></div>
+        <div id="receiveGuide"></div>
+        <div id="receiveMints" class="mint-row"></div>
+        <div id="receiveFaucet" hidden>
+          <h3 data-i18n="faucetTitle">Fondos de prueba</h3>
+          <p class="rail-note" id="receiveFaucetText"></p>
+          <a class="rail-note" id="receiveFaucetLink" hidden target="_blank" rel="noreferrer noopener" data-i18n="faucetOpen">Abrir el faucet</a>
+          <p class="rail-note" data-i18n="faucetOnlyDevnet">Solo en devnet: estos tokens no tienen valor.</p>
+        </div>
+      </div>
+
+      <p id="walletMsg" class="form-msg" role="alert"></p>
+      <div class="account-actions">
+        <button type="button" id="walletRetry" class="btn-ghost hidden" data-i18n="accountRetry">Reintentar</button>
       </div>
     </div>
   </div>
