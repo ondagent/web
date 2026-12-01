@@ -1,5 +1,6 @@
+import { useEffect } from "react";
 import { PrivyProvider, usePrivy } from "@privy-io/react-auth";
-import { useSignTransaction, useWallets } from "@privy-io/react-auth/solana";
+import { useSignMessage, useSignTransaction, useWallets } from "@privy-io/react-auth/solana";
 import { PRIVY_APP_ID, privyConfig, signUiOptions } from "./config";
 import { buildTransfer, readBalance, sendAndFinalize } from "./transfer";
 import { WalletOnda } from "./WalletOnda";
@@ -28,10 +29,39 @@ function Bound() {
   );
 }
 
+// Publica la dirección y una firma de mensaje para la prueba de posesión.
+// La firma pasa por el modal de Privy (signUiOptions mantiene showWalletUIs en
+// true): sin gesto ni modal no hay firma, y el mensaje firmado es el desafío
+// exacto que emitió el backend.
+function Bridge() {
+  const { ready, authenticated } = usePrivy();
+  const { wallets } = useWallets();
+  const { signMessage } = useSignMessage();
+  const wallet = wallets[0];
+  useEffect(() => {
+    const host = window as unknown as { ondaWalletBridge?: unknown };
+    if (!ready || !authenticated || !wallet) { delete host.ondaWalletBridge; return; }
+    host.ondaWalletBridge = {
+      address: wallet.address,
+      signChallenge: async (message: string) => {
+        const { signature } = await signMessage({
+          message: new TextEncoder().encode(message),
+          wallet,
+          options: { uiOptions: signUiOptions },
+        });
+        return btoa(String.fromCharCode(...signature));
+      },
+    };
+    return () => { delete host.ondaWalletBridge; };
+  }, [ready, authenticated, wallet, signMessage]);
+  return null;
+}
+
 export function PrivyPanel() {
   return (
     <PrivyProvider appId={PRIVY_APP_ID} config={{ ...privyConfig, loginMethods: [...privyConfig.loginMethods] }}>
       <Bound />
+      <Bridge />
     </PrivyProvider>
   );
 }

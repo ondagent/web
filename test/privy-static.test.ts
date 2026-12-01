@@ -7,9 +7,9 @@ const source = (name: string) => readFileSync(new URL(name, dir), "utf8");
 const files = readdirSync(dir);
 
 test("signing hooks are referenced only in the Privy binding, never in the gate or UI", () => {
-  const using = files.filter((f) => /useSign(AndSend)?Transaction|useSendTransaction|signMessage/.test(source(f)));
+  const using = files.filter((f) => /useSign(AndSend)?Transaction|useSendTransaction|useSignMessage|signMessage\(/.test(source(f)));
   assert.deepEqual(using, ["PrivyPanel.tsx"]);
-  assert.doesNotMatch(source("PrivyPanel.tsx"), /useSignAndSendTransaction|useSendTransaction|useSignMessage/);
+  assert.doesNotMatch(source("PrivyPanel.tsx"), /useSignAndSendTransaction|useSendTransaction/);
 });
 
 test("no silent-sign setting: wallet UIs are never disabled and no headless/delegated signing is used", () => {
@@ -22,6 +22,14 @@ test("no silent-sign setting: wallet UIs are never disabled and no headless/dele
   assert.match(source("config.ts"), /signUiOptions[\s\S]*showWalletUIs:\s*true/);
   assert.match(source("PrivyPanel.tsx"), /uiOptions:\s*signUiOptions/);
   assert.doesNotMatch(source("PrivyPanel.tsx"), /gestureOf/);
+});
+
+test("la firma del desafío pasa por el modal y sólo desde el puente", () => {
+  const panel = source("PrivyPanel.tsx");
+  assert.match(panel, /signMessage\(\{[\s\S]*options: \{ uiOptions: signUiOptions \}/);
+  assert.equal((panel.match(/await signMessage\(/g) ?? []).length, 1);
+  assert.match(panel, /ondaWalletBridge/);
+  assert.doesNotMatch(readFileSync(new URL("../src/mi-wallet.ts", import.meta.url), "utf8"), /signMessage|useSign/);
 });
 
 test("the only call to the signer sits behind gate.confirm", () => {

@@ -7,6 +7,7 @@ import { mountAgentPanel } from "./agent-panel";
 import { mountChatWorkspace } from "./chat-workspace";
 import { mountPlanPage, mountPlanUnavailable, planCheckText, planErrorText, planTriggerLabel } from "./paper-plan";
 import { mountAccountPanel } from "./account-panel";
+import { mountWalletPanel as mountMiWallet } from "./mi-wallet";
 import { SigningError, loadWeb3Codec, signAndSubmit } from "./signed-execution";
 const D = IS_EN ? DEN : DES;
 const API = import.meta.env.VITE_API_URL ?? "";
@@ -90,6 +91,69 @@ const account = mountAccountPanel($("appShell") as HTMLElement, {
   deleteAccount: async (password) => { await api("DELETE", "/api/v1/me", { password, confirm: "BORRAR" }); },
 }, () => $("logout").click(), (usd) => usd.toLocaleString(LOCALE, { style: "currency", currency: "USD" }));
 
+// Mi wallet y Recibir: contra C0. Si el backend todavía no sirve vinculación o
+// saldos, el panel queda en estado vacío y nunca inventa una dirección.
+const miWallet = mountMiWallet($("appShell") as HTMLElement, {
+  loading: S.loading,
+  error: S.walletLoadError,
+  expired: S.accountExpired,
+  retry: S.accountRetry,
+  emptyTitle: S.walletEmptyTitle,
+  emptyBody: S.walletEmptyBody,
+  bind: S.walletBind,
+  binding: S.walletBinding,
+  bindUnavailable: S.walletBindUnavailable,
+  addressLabel: S.walletAddressLabel,
+  copy: S.walletCopy,
+  copied: S.walletCopied,
+  balancesTitle: S.walletBalancesTitle,
+  noBalances: S.walletNoBalances,
+  noGas: S.walletNoGas,
+  unbind: S.walletUnbind,
+  unbindHint: S.walletUnbindHint,
+  receiveTab: S.receiveTab,
+  walletTab: S.walletTab,
+  faucetTitle: S.faucetTitle,
+  faucetOnlyDevnet: S.faucetOnlyDevnet,
+  actionFailed: S.walletActionFailed,
+  networkLabel: S.walletNetwork,
+}, {
+  load: async () => {
+    // Las rutas de wallet son `unstable` en C0: un 404 significa que el backend
+    // todavía no las sirve y el panel se degrada; otros errores sí se muestran.
+    const optional = async (path: string, fallback: any) => {
+      try { return await api("GET", path); }
+      catch (e: any) { if (e?.status === 404) return fallback; throw e; }
+    };
+    const info = await optional("/api/v1/server-info", null);
+    const network: string = info?.network ?? "devnet";
+    const wallets = await optional("/api/v1/wallets", { items: [] });
+    const wallet = (wallets.items ?? []).find((w: any) => w.custody === "non-custodial" || w.provider);
+    if (!wallet) return { wallet: null, network, balances: null, receive: null };
+    const [balances, receive] = await Promise.all([
+      api("GET", `/api/v1/wallets/${encodeURIComponent(wallet.id)}/balances`).then((r) => r.balances ?? []).catch(() => null),
+      api("GET", `/api/v1/wallets/${encodeURIComponent(wallet.id)}/receive`).catch(() => null),
+    ]);
+    return {
+      wallet: { id: wallet.id, address: wallet.walletAddress ?? wallet.address, network: wallet.network ?? network, provider: wallet.provider, custody: wallet.custody },
+      network,
+      balances,
+      receive,
+    };
+  },
+  bind: async () => {
+    const bridge = (window as any).ondaWalletBridge;
+    if (!bridge?.address) throw Object.assign(new Error(S.walletBindUnavailable), { code: "BRIDGE_UNAVAILABLE" });
+    const challenge = await api("POST", "/api/v1/wallets/connected/challenge", { address: bridge.address, network: "devnet" });
+    const signature = await bridge.signChallenge(challenge.message);
+    const bound = await api("POST", "/api/v1/wallets/connected", { address: bridge.address, network: "devnet", signature, nonce: challenge.nonce });
+    return { id: bound.id, address: bound.walletAddress, network: bound.network, provider: bound.provider, custody: bound.custody };
+  },
+  unbind: async (id) => { await api("DELETE", `/api/v1/wallets/${encodeURIComponent(id)}`); },
+  refresh: async (id) => api("GET", `/api/v1/wallets/${encodeURIComponent(id)}/balances`).then((r) => r.balances ?? []).catch(() => null),
+  receive: async (id) => api("GET", `/api/v1/wallets/${encodeURIComponent(id)}/receive`).catch(() => null),
+});
+
 const NAMES: Record<string, string> = { SPYx: "S&P 500", AAPLx: "Apple", NVDAx: "Nvidia" };
 const UNDERLYING: Record<string, string> = { SPYx: "SPY", AAPLx: "AAPL", NVDAx: "NVDA" };
 const MARK: Record<string, [string, string]> = { SPYx: ["S", "spy"], AAPLx: ["A", "aapl"], NVDAx: ["N", "nvda"], USDC: ["$", "usdc"] };
@@ -133,7 +197,7 @@ async function api(method: string, path: string, body?: any) {
     body: body ? JSON.stringify(body) : undefined,
   });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(j.error?.message || r.statusText), { code: j.error?.code, details: j.error?.details });
+  if (!r.ok) throw Object.assign(new Error(j.error?.message || r.statusText), { code: j.error?.code, details: j.error?.details, status: r.status });
   return j;
 }
 
@@ -908,6 +972,7 @@ function showApp(email: string, demo: { expiresAt: string } | null = null, planV
   $("who").textContent = email;
   $("logout").classList.remove("hidden");
   account.showTrigger();
+  miWallet.showTrigger();
   $("authPanel").classList.add("hidden");
   connectedWallet.show();
   privyWallet.show();
