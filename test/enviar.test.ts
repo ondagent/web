@@ -14,7 +14,7 @@ const strings: SendStrings = {
   loading: "Cargando…", loadError: "No pude leer tu wallet.", expired: "Tu sesión venció.", unavailable: "El envío todavía no está disponible.",
   actionFailed: "No se pudo completar.", invalidAddress: "Dirección inválida.", invalidAmount: "Monto inválido.",
   limitNotice: NOTICE, limitExceeded: (u, d) => "Supera tu límite: usaste " + u + " de " + d + " USD.",
-  errors: { DESTINATION_COOLING_DOWN: "Destino en enfriamiento.", INSUFFICIENT_SOL_FOR_GAS: "Sin SOL para la comisión.", DESTINATION_NOT_ALLOWED: "Destino no permitido." },
+  errors: { LIMIT_EXCEEDED: "Supera tu límite de hoy.", DESTINATION_COOLING_DOWN: "Destino en enfriamiento.", INSUFFICIENT_SOL_FOR_GAS: "Sin SOL para la comisión.", DESTINATION_NOT_ALLOWED: "Destino no permitido." },
   networkLabel: (n) => (n === "devnet" ? "DEVNET" : n), newAddress: "Dirección nueva: verificá cada carácter.", knownAddress: "Destino conocido.",
   cooldown: (t) => "Enfriamiento: " + t, expiresIn: (t) => "Vence en " + t, previewExpired: "Venció.",
   amountLabel: "Monto", feeLabel: "Comisión de red", totalLabel: "Total", afterLabel: (s) => "Saldo " + s + " después",
@@ -31,9 +31,11 @@ const preview = (over: Partial<SendPreview> = {}): SendPreview => ({
   expiresAt: "2026-12-01T15:45:00.000Z", ...over,
 });
 
+const echo = (over: Partial<SendPreview> = {}): SendGateway["prepare"] => async (i) => preview({ to: i.to, mint: i.mint, amountAtomic: i.amountAtomic, ...over });
+
 const base = (over: Partial<SendGateway> = {}): SendGateway => ({
   load: async () => ({ address: ME, network: "devnet", balances: [{ symbol: "SOL", amountAtomic: "2000000000", uiAmount: 2 }, { symbol: "USDC", amountAtomic: "12000000", uiAmount: 12 }] }),
-  prepare: async () => preview(),
+  prepare: echo(),
   confirm: async () => ({ status: "executed", receipt: { explorerUrl: "https://explorer.solana.com/tx/5j7s6?cluster=devnet" } }),
   cancel: async () => {},
   ...over,
@@ -82,7 +84,7 @@ test("el formulario muestra el aviso exacto del límite y el saldo del activo", 
 
 test("la vista previa muestra comisión, total y saldo resultante, y destaca la dirección nueva", async () => {
   const calls: any[] = [];
-  const { find, panel, settle, fill, review } = fixture(base({ prepare: async (i) => { calls.push(i); return preview(); } }));
+  const { find, panel, settle, fill, review } = fixture(base({ prepare: async (i) => { calls.push(i); return echo()(i); } }));
   panel.show();
   await settle();
   fill(TO, "2.5");
@@ -106,7 +108,7 @@ test("la vista previa muestra comisión, total y saldo resultante, y destaca la 
 
 test("un destino en enfriamiento muestra la cuenta regresiva y no deja firmar", async () => {
   const p = preview({ destination: { known: false, coolingDown: true, availableAt: "2026-12-01T17:40:00.000Z" } });
-  const { find, panel, settle, fill, review } = fixture(base({ prepare: async () => p }));
+  const { find, panel, settle, fill, review } = fixture(base({ prepare: echo({ destination: p.destination }) }));
   panel.show();
   await settle();
   fill(TO, "1");
@@ -117,7 +119,7 @@ test("un destino en enfriamiento muestra la cuenta regresiva y no deja firmar", 
 });
 
 test("una vista previa vencida no se puede firmar", async () => {
-  const { find, panel, settle, fill, review } = fixture(base({ prepare: async () => preview({ expiresAt: "2026-12-01T15:39:00.000Z" }) }));
+  const { find, panel, settle, fill, review } = fixture(base({ prepare: echo({ expiresAt: "2026-12-01T15:39:00.000Z" }) }));
   panel.show();
   await settle();
   fill(TO, "1");
@@ -135,7 +137,7 @@ test("sin SOL para la comisión o sin saldo suficiente el envío queda bloqueado
   assert.equal(noGas.find("sendWarn").textContent, "Sin SOL no se paga la comisión.");
   assert.equal(noGas.find<HTMLButtonElement>("sendConfirm").disabled, true);
 
-  const poor = fixture(base({ prepare: async () => preview({ amountAtomic: "50000000" }) }));
+  const poor = fixture(base({ prepare: echo() }));
   poor.panel.show();
   await poor.settle();
   poor.fill(TO, "50");
@@ -266,6 +268,103 @@ test("Escape cierra, devuelve el foco y deja el fondo activo", async () => {
   assert.equal(doc.querySelector(".main")!.hasAttribute("inert"), false);
   assert.equal(doc.activeElement, trigger);
   assert.equal(find<HTMLInputElement>("sendTo").value, "");
+});
+
+test("tras un fallo de confirm no queda un botón para firmar de nuevo", async () => {
+  let confirms = 0;
+  const { find, panel, settle, fill, review } = fixture(base({ confirm: async () => { confirms++; throw new Error("modal cancelado"); } }));
+  panel.show();
+  await settle();
+  fill(TO, "1");
+  await review();
+  find("sendConfirm").click();
+  await settle();
+  assert.equal(find("sendPreview").hidden, true);
+  assert.equal(find("sendForm").hidden, false);
+  assert.equal(find("sendMsg").textContent, "No se pudo completar.");
+  find("sendConfirm").click();
+  await settle();
+  assert.equal(confirms, 1);
+});
+
+test("un fallo después de firmar es estado incierto: sin reintento ni rechazo", async () => {
+  const cancelled: string[] = [];
+  const { find, panel, settle, fill, review } = fixture(base({
+    confirm: async () => { throw Object.assign(new Error("timeout"), { uncertain: true }); },
+    cancel: async (id) => { cancelled.push(id); },
+  }));
+  panel.show();
+  await settle();
+  fill(TO, "1");
+  await review();
+  find("sendConfirm").click();
+  await settle();
+  assert.equal(find("sendDone").hidden, false);
+  assert.equal(find("sendDoneText").textContent, "Salió y espera finalidad.");
+  find("sendDoneClose").click();
+  assert.deepEqual(cancelled, [], "no se rechaza una confirmación que puede estar ejecutándose");
+});
+
+test("cada envío nuevo usa su propio transferId", async () => {
+  const ids: string[] = [];
+  const { find, panel, settle, fill, review } = fixture(base({ prepare: async (i) => { ids.push(i.transferId); return echo()(i); } }));
+  panel.show();
+  await settle();
+  fill(TO, "1");
+  await review();
+  find("sendCancel").click();
+  fill(TO, "2.5");
+  await review();
+  panel.close();
+  panel.show();
+  await settle();
+  fill(TO, "2.5");
+  await review();
+  assert.equal(new Set(ids).size, 3);
+});
+
+test("una vista previa que no coincide con lo pedido se rechaza", async () => {
+  const cancelled: string[] = [];
+  const { find, panel, settle, fill, review } = fixture(base({
+    prepare: async () => preview({ amountAtomic: "9000000" }),
+    cancel: async (id) => { cancelled.push(id); },
+  }));
+  panel.show();
+  await settle();
+  fill(TO, "2.5");
+  await review();
+  assert.equal(find("sendPreview").hidden, true);
+  assert.equal(find("sendMsg").textContent, "No se pudo completar.");
+  assert.deepEqual(cancelled, ["c_01"]);
+});
+
+test("LIMIT_EXCEEDED sin detalles cae al mensaje genérico del límite", async () => {
+  const { find, panel, settle, fill, review } = fixture(base({ prepare: async () => { throw Object.assign(new Error("x"), { code: "LIMIT_EXCEEDED" }); } }));
+  panel.show();
+  await settle();
+  fill(TO, "5");
+  await review();
+  assert.equal(find("sendMsg").textContent, "Supera tu límite de hoy.");
+});
+
+test("Escape durante la preparación cierra y no deja atrapado al usuario", async () => {
+  let release: (p: SendPreview) => void = () => {};
+  const cancelled: string[] = [];
+  const { find, panel, settle, fill, review } = fixture(base({
+    prepare: () => new Promise<SendPreview>((r) => { release = r; }),
+    cancel: async (id) => { cancelled.push(id); },
+  }));
+  panel.show();
+  await settle();
+  fill(TO, "1");
+  find<HTMLFormElement>("sendForm").requestSubmit();
+  await settle();
+  panel.close();
+  assert.equal(find("sendPanel").classList.contains("hidden"), true);
+  release(preview());
+  await settle();
+  assert.deepEqual(cancelled, ["c_01"], "la confirmación que llega tarde se rechaza");
+  assert.equal(find("sendPreview").hidden, true);
 });
 
 test("Enviar no firma ni toca hooks de Privy: sólo pide la firma al gateway", () => {

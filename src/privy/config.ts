@@ -18,8 +18,6 @@ export const signUiOptions = {
   buttonText: "Aprobar y firmar",
 } as const;
 
-// La prueba de posesión firma un mensaje, no una transferencia: el modal tiene
-// que decir exactamente eso para que nadie apruebe algo distinto de lo que lee.
 export const transferUiOptions = {
   showWalletUIs: true,
   isCancellable: true,
@@ -27,6 +25,8 @@ export const transferUiOptions = {
   buttonText: "Aprobar y firmar",
 } as const;
 
+// La prueba de posesión firma un mensaje, no una transferencia: el modal tiene
+// que decir exactamente eso para que nadie apruebe algo distinto de lo que lee.
 export const challengeUiOptions = {
   showWalletUIs: true,
   isCancellable: true,

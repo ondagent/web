@@ -128,6 +128,7 @@ export function mountSendPanel(root: HTMLElement, strings: SendStrings, gateway:
   let open = false;
   let seq = 0;
   let busy = false;
+  let signing = false;
   let blocked = false;
   let wallet: SendState = { address: null, network: null, balances: null };
   let current: SendPreview | null = null;
@@ -147,6 +148,10 @@ export function mountSendPanel(root: HTMLElement, strings: SendStrings, gateway:
       return typeof d.usedTodayUsd === "number" && typeof d.dailyUsd === "number"
         ? strings.limitExceeded(String(d.usedTodayUsd), String(d.dailyUsd))
         : strings.errors.LIMIT_EXCEEDED ?? strings.actionFailed;
+    }
+    if (e?.code === "DESTINATION_COOLING_DOWN" && typeof e.details?.availableAt === "string") {
+      const wait = Date.parse(e.details.availableAt) - now();
+      if (wait > 0) return strings.cooldown(clock(wait));
     }
     if (e?.code && strings.errors[e.code]) return strings.errors[e.code];
     if (e?.status === 404) return strings.unavailable;
@@ -249,7 +254,7 @@ export function mountSendPanel(root: HTMLElement, strings: SendStrings, gateway:
     }
   }
 
-  const siblings = () => [...root.children].filter((el) => el !== panel && !el.classList.contains("hidden"));
+  let inerted: Element[] = [];
 
   function show() {
     if (open) return;
@@ -259,25 +264,29 @@ export function mountSendPanel(root: HTMLElement, strings: SendStrings, gateway:
     notice.textContent = strings.limitNotice;
     trigger.setAttribute("aria-expanded", "true");
     page?.setAttribute("inert", "");
-    siblings().forEach((el) => el.setAttribute("inert", ""));
+    inerted = [...root.children].filter((el) => el !== panel && !el.classList.contains("hidden"));
+    inerted.forEach((el) => el.setAttribute("inert", ""));
     doc.addEventListener("keydown", onKey);
     void refresh();
   }
 
   function close() {
-    if (!open || busy) return;
+    if (!open || signing) return;
     open = false;
+    busy = false;
     seq++;
     stopTimer();
     const pending = current;
     current = null;
+    transferId = "";
     if (pending) void gateway.cancel(pending.id).catch(() => {});
     doc.removeEventListener("keydown", onKey);
     panel.classList.add("hidden");
     panel.removeAttribute("aria-busy");
     trigger.setAttribute("aria-expanded", "false");
     page?.removeAttribute("inert");
-    siblings().forEach((el) => el.removeAttribute("inert"));
+    inerted.forEach((el) => el.removeAttribute("inert"));
+    inerted = [];
     toInput.value = "";
     amountInput.value = "";
     rows.replaceChildren();
@@ -312,12 +321,16 @@ export function mountSendPanel(root: HTMLElement, strings: SendStrings, gateway:
     busy = true;
     reviewBtn.disabled = true;
     const mine = seq;
+    let prepared: SendPreview | null = null;
     try {
-      const p = await gateway.prepare({ mint, amountAtomic, to, transferId });
-      if (!open || mine !== seq) { void gateway.cancel(p.id).catch(() => {}); return; }
-      renderPreview(p);
+      prepared = await gateway.prepare({ mint, amountAtomic, to, transferId });
+      if (!open || mine !== seq) { void gateway.cancel(prepared.id).catch(() => {}); transferId = ""; return; }
+      if (prepared.to !== to || prepared.mint !== mint || prepared.amountAtomic !== amountAtomic) throw new Error("preview mismatch");
+      renderPreview(prepared);
     } catch (e: any) {
-      if (open) setMsg(errorText(e));
+      if (prepared) { current = null; stopTimer(); void gateway.cancel(prepared.id).catch(() => {}); }
+      if (e?.status !== undefined || e?.code || prepared) transferId = "";
+      if (open) { setMsg(errorText(e)); showView("form"); }
     } finally {
       busy = false;
       reviewBtn.disabled = !wallet.address;
@@ -329,6 +342,7 @@ export function mountSendPanel(root: HTMLElement, strings: SendStrings, gateway:
     if (!current || busy) return;
     const p = current;
     busy = true;
+    signing = true;
     cancelBtn.disabled = true;
     confirmBtn.disabled = true;
     setMsg("");
@@ -345,11 +359,23 @@ export function mountSendPanel(root: HTMLElement, strings: SendStrings, gateway:
       showView("done");
       doneClose.focus({ preventScroll: true });
     } catch (e: any) {
-      setMsg(errorText(e));
-      if (e?.code === "UNAUTHORIZED" || e?.code === "INSUFFICIENT_SOL_FOR_GAS") { stopTimer(); current = null; showView("form"); }
+      stopTimer();
+      current = null;
+      transferId = "";
+      if (e?.uncertain) {
+        doneText.textContent = strings.uncertain;
+        doneLink.hidden = true;
+        showView("done");
+        doneClose.focus({ preventScroll: true });
+      } else {
+        setMsg(errorText(e));
+        showView("form");
+        toInput.focus({ preventScroll: true });
+      }
     } finally {
       state.textContent = "";
       busy = false;
+      signing = false;
       cancelBtn.disabled = false;
       tick();
     }
