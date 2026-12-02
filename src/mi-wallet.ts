@@ -12,7 +12,7 @@ export type ReceiveInfo = {
   guide: { title: string; steps: string[]; warning: string };
   faucet?: { available: boolean; instructions: string; url: string | null } | null;
 };
-export type WalletState = { wallet: WalletInfo | null; network: string | null; balances: WalletBalance[] | null; receive: ReceiveInfo | null };
+export type WalletState = { wallet: WalletInfo | null; network: string | null; balances: WalletBalance[] | null; balancesSimulated?: boolean; receive: ReceiveInfo | null };
 
 export type WalletGateway = {
   load: () => Promise<WalletState>;
@@ -30,6 +30,7 @@ export type WalletStrings = {
   copy: string;
   copied: string;
   noBalances: string;
+  balancesSimulated: string;
   noGas: string;
   actionFailed: string;
   networkLabel: (network: string) => string;
@@ -149,10 +150,10 @@ export function mountWalletPanel(root: HTMLElement, strings: WalletStrings, gate
     receiveQr.replaceChildren(address ? svgFor(address, doc) : doc.createTextNode(""));
   }
 
-  function renderBalances(rows: WalletBalance[] | null) {
+  function renderBalances(rows: WalletBalance[] | null, simulated = false) {
     balances.replaceChildren();
     if (!rows || !rows.length) {
-      balances.append(Object.assign(doc.createElement("p"), { className: "rail-note", textContent: strings.noBalances }));
+      balances.append(Object.assign(doc.createElement("p"), { className: "rail-note", textContent: simulated ? strings.balancesSimulated : strings.noBalances }));
       gasNote.hidden = true;
       return;
     }
@@ -211,7 +212,7 @@ export function mountWalletPanel(root: HTMLElement, strings: WalletStrings, gate
     empty.hidden = true;
     bound.hidden = false;
     fillWalletAddress(data.wallet!.address);
-    renderBalances(data.balances);
+    renderBalances(data.balances, data.balancesSimulated);
     renderReceive(data.receive);
     setReceiveEnabled(true);
     select(activeTab);
