@@ -285,6 +285,9 @@ const swapPanel = mountSwapPanel($("appShell") as HTMLElement, {
     NO_PROPOSAL: S.swapErrNoProposal,
     INSUFFICIENT_SOL_FOR_GAS: S.swapErrNoGas,
     NOT_PAPER: S.swapNotPaper,
+    PROPOSAL_MISMATCH: S.swapErrMismatch,
+    expired: S.swapErrExpired,
+    superseded: S.swapErrSuperseded,
   },
   sideLabel: (side) => (side === "buy" ? S.swapSideBuy : S.swapSideSell),
   pay: S.swapPay,
@@ -326,6 +329,9 @@ const swapPanel = mountSwapPanel($("appShell") as HTMLElement, {
     if (!c?.id) throw Object.assign(new Error("no proposal"), { code: "NO_PROPOSAL" });
     const detail = await api("GET", `/api/v1/confirmations/${c.id}`).catch(() => null);
     const policy = detail?.policy;
+    const numbers = [c.amountUsd, c.slippageBps, c.priceImpactPct].map(Number);
+    if (!numbers.every(Number.isFinite) || !c.symbol) throw Object.assign(new Error("invalid proposal"), { code: "NO_PROPOSAL" });
+    const mode = detail?.mode !== undefined && c.mode !== undefined && detail.mode !== c.mode ? "conflict" : String(detail?.mode ?? c.mode ?? "");
     const cash = c.planCheck?.cashAfterUsdc != null ? Number(c.planCheck.cashAfterUsdc)
       : typeof portfolio?.paperUsdc === "number" && c.side !== "sell" ? Math.max(0, portfolio.paperUsdc - Number(c.amountUsd)) : null;
     return {
@@ -338,7 +344,7 @@ const swapPanel = mountSwapPanel($("appShell") as HTMLElement, {
       minOut: String(c.minOut ?? ""),
       slippageBps: Number(c.slippageBps),
       priceImpactPct: Number(c.priceImpactPct),
-      mode: c.mode || "paper",
+      mode,
       expiresAt: c.expiresAt ?? null,
       cashAfterUsd: cash,
       policy: policy ? {
@@ -358,9 +364,13 @@ const swapPanel = mountSwapPanel($("appShell") as HTMLElement, {
       throw Object.assign(new Error("not paper"), { code: "NOT_PAPER" });
     }
     let last = r;
-    for (let i = 0; i < 8 && (last.status === "confirmed" || last.status === "executing"); i++) {
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-      last = await api("GET", `/api/v1/confirmations/${id}`);
+    try {
+      for (let i = 0; i < 8 && (last.status === "confirmed" || last.status === "executing"); i++) {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        last = await api("GET", `/api/v1/confirmations/${id}`);
+      }
+    } catch {
+      return { status: "executing" };
     }
     return { status: last.status, errorCode: last.errorCode ?? last.error_code ?? last.error?.code, message: last.message };
   },

@@ -141,7 +141,7 @@ export function mountSwapPanel(root: HTMLElement, strings: SwapStrings, gateway:
     const left = deadline - now();
     const expired = deadline > 0 && left <= 0;
     countdown.textContent = deadline === 0 ? "" : expired ? strings.previewExpired : strings.expiresIn(clock(left));
-    confirmBtn.disabled = busy || expired || deadline === 0 || current.mode !== "paper";
+    confirmBtn.disabled = busy || expired || deadline === 0 || current.mode !== "paper" || (current.policy !== null && current.policy.verdict !== "ok");
   }
 
   function renderPreview(p: SwapPreview) {
@@ -248,7 +248,7 @@ export function mountSwapPanel(root: HTMLElement, strings: SwapStrings, gateway:
   }
 
   function close() {
-    if (!open || signing) return;
+    if (!open) return;
     open = false;
     busy = false;
     seq++;
@@ -294,31 +294,36 @@ export function mountSwapPanel(root: HTMLElement, strings: SwapStrings, gateway:
       amountInput.focus();
       return;
     }
+    const side = sideSelect.value as SwapSide;
+    const symbol = assetSelect.value;
     busy = true;
     reviewBtn.disabled = true;
     const mine = seq;
     let prepared: SwapPreview | null = null;
     try {
-      prepared = await gateway.prepare({ side: sideSelect.value as SwapSide, symbol: assetSelect.value, amountUsd });
+      prepared = await gateway.prepare({ side, symbol, amountUsd });
       if (!open || mine !== seq) { void gateway.cancel(prepared.id).catch(() => {}); return; }
       if (prepared.mode !== "paper") {
         void gateway.cancel(prepared.id).catch(() => {});
         throw Object.assign(new Error("not paper"), { code: "NOT_PAPER" });
+      }
+      if (prepared.side !== side || prepared.symbol !== symbol || Math.abs(prepared.amountUsd - amountUsd) > 1e-9) {
+        void gateway.cancel(prepared.id).catch(() => {});
+        throw Object.assign(new Error("proposal mismatch"), { code: "PROPOSAL_MISMATCH" });
       }
       renderPreview(prepared);
       void startPresent(prepared);
     } catch (e: any) {
       if (open) { setMsg(errorText(e)); showView("form"); }
     } finally {
-      busy = false;
-      reviewBtn.disabled = false;
-      tick();
+      if (mine === seq) { busy = false; reviewBtn.disabled = false; tick(); }
     }
   });
 
   confirmBtn.addEventListener("click", async () => {
     if (!current || busy || current.mode !== "paper") return;
     const p = current;
+    const mine = seq;
     busy = true;
     signing = true;
     cancelBtn.disabled = true;
@@ -327,15 +332,18 @@ export function mountSwapPanel(root: HTMLElement, strings: SwapStrings, gateway:
     state.textContent = strings.signing;
     try {
       const result = await gateway.confirm(p.id);
+      if (!open || mine !== seq) return;
       stopTimer();
       current = null;
       deadline = 0;
+      const reasonKey = result.errorCode ?? result.status;
       doneText.textContent = result.status === "executed" ? strings.executed
-        : result.status === "failed" ? strings.failed(result.errorCode && strings.errors[result.errorCode] ? strings.errors[result.errorCode] : strings.actionFailed)
-        : strings.processing;
+        : result.status === "confirmed" || result.status === "executing" ? strings.processing
+        : strings.failed(strings.errors[reasonKey] ?? strings.actionFailed);
       showView("done");
       doneClose.focus({ preventScroll: true });
     } catch (e: any) {
+      if (!open || mine !== seq) return;
       stopTimer();
       current = null;
       deadline = 0;
@@ -343,11 +351,13 @@ export function mountSwapPanel(root: HTMLElement, strings: SwapStrings, gateway:
       setMsg(errorText(e));
       amountInput.focus({ preventScroll: true });
     } finally {
-      state.textContent = "";
-      busy = false;
-      signing = false;
-      cancelBtn.disabled = false;
-      tick();
+      if (mine === seq) {
+        state.textContent = "";
+        busy = false;
+        signing = false;
+        cancelBtn.disabled = false;
+        tick();
+      }
     }
   });
 

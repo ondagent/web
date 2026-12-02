@@ -12,7 +12,7 @@ const strings: SwapStrings = {
   loading: "Cargando…", loadError: "No pude leer tus datos.", expired: "Tu sesión venció.", empty: "Sin activos.", actionFailed: "No se pudo completar.",
   invalidAmount: "Monto inválido.", outOfRange: (a, b) => "Entre " + a + " y " + b + " USD.", paperBadge: "PAPER · sin dinero real",
   limitNotice: NOTICE, limitExceeded: (u, d) => "Supera tu límite: usaste " + u + " de " + d + " USD.",
-  errors: { MIN_OUT_NOT_MET: "quedó por debajo del mínimo", LIMIT_EXCEEDED: "supera tu límite", CONFIRMATION_SUPERSEDED: "Hay una propuesta más nueva.", NOT_PAPER: "No es paper.", NO_PROPOSAL: "Sin propuesta.", TX_POLICY_VIOLATION: "Política rechazó." },
+  errors: { MIN_OUT_NOT_MET: "quedó por debajo del mínimo", LIMIT_EXCEEDED: "supera tu límite", CONFIRMATION_SUPERSEDED: "Hay una propuesta más nueva.", NOT_PAPER: "No es paper.", PROPOSAL_MISMATCH: "La propuesta no coincide.", expired: "Venció.", superseded: "Reemplazada.", NO_PROPOSAL: "Sin propuesta.", TX_POLICY_VIOLATION: "Política rechazó." },
   sideLabel: (s) => s, pay: "Pagás", receive: "Recibís", guaranteedMin: "Mínimo garantizado", slippage: "Slippage", priceImpact: "Impacto",
   highImpact: "Impacto alto.", cashAfter: "Saldo paper después", policyOk: "Política ok.", policyViolation: "Política rechazó.",
   expiresIn: (t) => "Vence en " + t, previewExpired: "Venció.", notPaper: "No es paper.", signing: "Confirmando…",
@@ -286,6 +286,85 @@ test("Escape cierra, devuelve el foco y deja el fondo activo", async () => {
   assert.equal(find("swapPanel").classList.contains("hidden"), true);
   assert.equal(doc.querySelector(".main")!.hasAttribute("inert"), false);
   assert.equal(doc.activeElement, trigger);
+});
+
+test("una propuesta distinta de lo pedido se rechaza", async () => {
+  const run = async (over: Partial<SwapPreview>) => {
+    const cancelled: string[] = [];
+    const f = fixture(base({ prepare: async () => preview(over), cancel: async (id) => { cancelled.push(id); } }));
+    f.panel.show();
+    await f.settle();
+    f.fill("4");
+    await f.review();
+    return { f, cancelled };
+  };
+  for (const over of [{ symbol: "AAPLx" }, { side: "sell" as const }, { amountUsd: 40 }]) {
+    const { f, cancelled } = await run(over);
+    assert.equal(f.find("swapPreview").hidden, true);
+    assert.equal(f.find("swapMsg").textContent, "La propuesta no coincide.");
+    assert.deepEqual(cancelled, ["c_01"]);
+  }
+});
+
+test("sin veredicto ok de la política no se puede confirmar", async () => {
+  const { find, panel, settle, fill, review } = fixture(base({ prepare: async () => preview({ policy: { verdict: "violation", reasons: ["program_not_allowed"], deltas: [] } }) }));
+  panel.show();
+  await settle();
+  fill("4");
+  await review();
+  assert.equal(find("swapPolicy").textContent, "Política rechazó.");
+  assert.equal(find<HTMLButtonElement>("swapConfirm").disabled, true);
+});
+
+test("los estados terminales distintos de executed se muestran como no ejecutado", async () => {
+  for (const status of ["rejected", "expired", "superseded"]) {
+    const { find, panel, settle, fill, review } = fixture(base({ confirm: async () => ({ status }) }));
+    panel.show();
+    await settle();
+    fill("4");
+    await review();
+    find("swapConfirm").click();
+    await settle();
+    assert.match(find("swapDoneText").textContent!, /^No se ejecutó: /, status);
+  }
+});
+
+test("cerrar y reabrir durante prepare no libera el doble click del envío nuevo", async () => {
+  const releases: ((p: SwapPreview) => void)[] = [];
+  let prepares = 0;
+  const { find, panel, settle, fill } = fixture(base({ prepare: () => { prepares++; return new Promise<SwapPreview>((r) => releases.push(r)); } }));
+  panel.show();
+  await settle();
+  fill("4");
+  find<HTMLFormElement>("swapForm").requestSubmit();
+  await settle();
+  panel.close();
+  panel.show();
+  await settle();
+  fill("4");
+  find<HTMLFormElement>("swapForm").requestSubmit();
+  await settle();
+  releases[0](preview());
+  await settle();
+  find<HTMLFormElement>("swapForm").requestSubmit();
+  await settle();
+  assert.equal(prepares, 2, "el segundo submit sigue bloqueado hasta que llegue su propia respuesta");
+});
+
+test("cerrar durante el confirm no cambia la vista del panel cerrado", async () => {
+  let release: (r: { status: string }) => void = () => {};
+  const { find, panel, settle, fill, review } = fixture(base({ confirm: () => new Promise((r) => { release = r; }) }));
+  panel.show();
+  await settle();
+  fill("4");
+  await review();
+  find("swapConfirm").click();
+  await settle();
+  panel.close();
+  assert.equal(find("swapPanel").classList.contains("hidden"), true, "Escape no deja atrapado al usuario");
+  release({ status: "executed" });
+  await settle();
+  assert.equal(find("swapDone").hidden, true);
 });
 
 test("Swap no firma ni toca Privy: sólo decide por el gate paper", () => {
