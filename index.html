@@ -17,7 +17,7 @@
     <nav class="tickers" id="ticker" data-i18n-aria="tickerAria" aria-label="Precios en vivo de Jupiter"></nav>
     <div class="mktstate"><span class="mdot" id="liveDot"></span><span id="liveState" data-i18n="livePrices">Precios en vivo · Jupiter</span></div>
     <span class="paper" title="Ejecución simulada sobre un ledger demo. Los precios son reales, de Jupiter."><span data-i18n="paperBadge">Paper · sin plata real</span></span>
-    <div class="account"><button id="langBtn" class="linklike" type="button" aria-label="Language / Idioma">EN</button><button id="tourBtn" class="linklike hidden" type="button"></button><button id="walletBtn" class="linklike hidden" type="button" aria-haspopup="dialog" aria-expanded="false" data-i18n="walletBtn">Wallet</button><button id="sendBtn" class="linklike hidden" type="button" aria-haspopup="dialog" aria-expanded="false" data-i18n="sendBtn">Enviar</button><button id="accountBtn" class="linklike hidden" type="button" aria-haspopup="dialog" aria-expanded="false" data-i18n="accountBtn">Cuenta</button><span id="who"></span><button id="logout" class="linklike hidden" data-i18n="logout">Salir</button></div>
+    <div class="account"><button id="langBtn" class="linklike" type="button" aria-label="Language / Idioma">EN</button><button id="tourBtn" class="linklike hidden" type="button"></button><button id="walletBtn" class="linklike hidden" type="button" aria-haspopup="dialog" aria-expanded="false" data-i18n="walletBtn">Wallet</button><button id="sendBtn" class="linklike hidden" type="button" aria-haspopup="dialog" aria-expanded="false" data-i18n="sendBtn">Enviar</button><button id="socialBtn" class="linklike hidden" type="button" aria-haspopup="dialog" aria-expanded="false" data-i18n="socialBtn">Social</button><button id="accountBtn" class="linklike hidden" type="button" aria-haspopup="dialog" aria-expanded="false" data-i18n="accountBtn">Cuenta</button><span id="who"></span><button id="logout" class="linklike hidden" data-i18n="logout">Salir</button></div>
   </header>
 
   <div id="demoBanner" class="demo-banner hidden" role="status"><b class="demo-tag" id="demoTag"></b><span id="demoBody"></span><button id="demoLeave" class="linklike" type="button"></button></div>
@@ -299,6 +299,70 @@
       </div>
       <p id="sendMsg" class="form-msg" role="alert"></p>
       <div class="account-actions"><button type="button" id="sendRetry" class="btn-ghost hidden" data-i18n="accountRetry">Reintentar</button></div>
+    </div>
+  </div>
+  <div class="account-panel hidden" id="socialPanel" role="dialog" aria-modal="true" aria-labelledby="socialTitle">
+    <div class="account-card wallet-card">
+      <div class="account-head">
+        <h2 id="socialTitle" data-i18n="socialTitle">Social</h2>
+        <button type="button" id="socialClose" class="linklike" data-i18n="accountClose">Cerrar</button>
+      </div>
+      <p class="wallet-net" id="socialMode"></p>
+      <div class="wallet-tabs" role="tablist" aria-label="Social">
+        <button type="button" id="socialTabVis" role="tab" aria-selected="true" aria-controls="socialViewVis" data-i18n="socialTabVis">Visibilidad</button>
+        <button type="button" id="socialTabPeople" role="tab" aria-selected="false" aria-controls="socialViewPeople" tabindex="-1" data-i18n="socialTabPeople">Personas</button>
+        <button type="button" id="socialTabCopy" role="tab" aria-selected="false" aria-controls="socialViewCopy" tabindex="-1" data-i18n="socialTabCopy">Copy</button>
+      </div>
+      <p id="socialState" class="rail-note" role="status"></p>
+
+      <div id="socialViewVis" role="tabpanel" aria-labelledby="socialTabVis">
+        <p class="rail-note" data-i18n="socialVisNote">Por defecto tu cartera es privada: nadie la ve. Elegí quién puede verla y si se ocultan los montos.</p>
+        <form id="socialVisForm">
+          <label class="field"><span data-i18n="socialVisLabel">Quién ve tu cartera</span>
+            <select id="socialVisibility">
+              <option value="private" selected data-i18n="socialVisPrivate">Privada (sólo vos)</option>
+              <option value="friends" data-i18n="socialVisFriends">Amigos</option>
+              <option value="public" data-i18n="socialVisPublic">Pública</option>
+            </select>
+          </label>
+          <label class="check"><input type="checkbox" id="socialHideAmounts" checked><span data-i18n="socialHideAmounts">Mostrar porcentajes en vez de montos</span></label>
+          <div class="account-actions"><button type="submit" class="btn-ghost" data-i18n="socialVisSave">Guardar</button></div>
+        </form>
+      </div>
+
+      <div id="socialViewPeople" role="tabpanel" aria-labelledby="socialTabPeople" hidden>
+        <form id="socialLookupForm">
+          <label class="field"><span data-i18n="socialHandleLabel">Handle</span><input id="socialHandle" type="text" autocomplete="off" spellcheck="false" required></label>
+          <div class="account-actions"><button type="submit" class="btn-ghost" data-i18n="socialLookup">Buscar</button></div>
+        </form>
+        <div id="socialProfile" hidden>
+          <p id="socialProfileLine" class="wallet-guide-title"></p>
+          <p id="socialProfileMeta" class="rail-note"></p>
+          <div class="account-actions">
+            <button type="button" id="socialFriend" class="btn-ghost" data-i18n="socialFriend">Agregar amigo</button>
+            <button type="button" id="socialFollow" class="btn-ghost" data-i18n="socialFollow">Seguir</button>
+            <button type="button" id="socialUnfollow" class="btn-ghost" data-i18n="socialUnfollow">Dejar de seguir</button>
+            <button type="button" id="socialShowPortfolio" class="btn-ghost" data-i18n="socialShowPortfolio">Ver cartera</button>
+          </div>
+          <div id="socialPortfolio"></div>
+          <label class="field"><span data-i18n="socialCapLabel">Tope de copy en USD</span><input id="socialCap" type="text" inputmode="decimal" autocomplete="off"></label>
+          <p class="rail-note" data-i18n="socialCopyNote">Copiar crea propuestas paper: cada una te pide confirmar por separado y nunca se ejecuta sola.</p>
+          <div class="account-actions">
+            <button type="button" id="socialCopyStart" class="btn-ghost" data-i18n="socialCopyStart">Copiar propuestas</button>
+            <button type="button" id="socialCopyStop" class="btn-ghost" data-i18n="socialCopyStop">Dejar de copiar</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="socialViewCopy" role="tabpanel" aria-labelledby="socialTabCopy" hidden>
+        <p class="limit-notice" id="socialCopyNotice"></p>
+        <p class="rail-note" data-i18n="socialProposalsNote">Cada propuesta se confirma o rechaza por separado. Si no hacés nada, vence y libera el cupo.</p>
+        <p id="socialProposalsEmpty" class="rail-note" hidden data-i18n="socialProposalsEmpty">No tenés propuestas pendientes.</p>
+        <ul id="socialProposals" class="social-list"></ul>
+        <div class="account-actions"><button type="button" id="socialRefresh" class="btn-ghost" data-i18n="socialRefresh">Actualizar</button></div>
+      </div>
+
+      <p id="socialMsg" class="form-msg" role="alert"></p>
     </div>
   </div>
 </div>
