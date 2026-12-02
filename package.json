@@ -11,7 +11,7 @@
     "smoke:release": "node scripts/smoke-release.mjs",
     "preview": "vite preview --port 5173",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "node --test test/*.test.ts",
+    "test": "node --test test/*.test.ts e2e/*.test.ts",
     "check:contract": "node scripts/check-api-contract.mjs"
   },
   "devDependencies": {
