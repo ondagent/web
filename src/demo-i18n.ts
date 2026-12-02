@@ -4,6 +4,7 @@ const ES = {
   demoBanner: "Demo · paper", demoBannerBody: "Fondos de práctica de US$ 1.000 USDC. No es plata real y no hay claves.",
   demoExpires: (h: number) => (h <= 1 ? "La sesión vence en menos de 1 h." : `La sesión vence en ${h} h.`), demoExpired: "La sesión demo venció. Empezá una nueva.",
   demoLeave: "Salir de la demo", demoFull: "La demo está llena ahora mismo. Probá de nuevo en un rato.", demoRate: "Demasiados intentos desde tu red. Probá más tarde.",
+  demoRetryIn: (minutes: number) => `Podés reintentar en ${minutes} min.`,
   tourReplay: "Ver tour", tourSkip: "Saltar", tourBack: "Atrás", tourNext: "Siguiente", tourDone: "Listo", tourAria: "Tour guiado de Onda",
   tourStep: (i: number, n: number) => `Paso ${i} de ${n}`,
   tourSteps: [
@@ -37,6 +38,7 @@ const EN: typeof ES = {
   demoBanner: "Demo · paper", demoBannerBody: "US$1,000 USDC practice funds. Not real money, no keys.",
   demoExpires: (h: number) => (h <= 1 ? "Session expires in under 1 h." : `Session expires in ${h} h.`), demoExpired: "The demo session expired. Start a new one.",
   demoLeave: "Leave demo", demoFull: "The demo is full right now. Try again in a while.", demoRate: "Too many attempts from your network. Try later.",
+  demoRetryIn: (minutes: number) => `You can retry in ${minutes} min.`,
   tourReplay: "Take the tour", tourSkip: "Skip", tourBack: "Back", tourNext: "Next", tourDone: "Done", tourAria: "Onda guided tour",
   tourStep: (i: number, n: number) => `Step ${i} of ${n}`,
   tourSteps: [

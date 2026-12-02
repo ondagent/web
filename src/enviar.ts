@@ -40,6 +40,7 @@ export type SendStrings = {
   invalidAddress: string;
   invalidAmount: string;
   limitNotice: string;
+  needDevnetWallet: string;
   limitExceeded: (used: string, daily: string) => string;
   errors: Record<string, string>;
   networkLabel: (network: string) => string;
@@ -240,6 +241,7 @@ export function mountSendPanel(root: HTMLElement, strings: SendStrings, gateway:
       net.textContent = data.network ? strings.networkLabel(data.network) : "";
       form.hidden = false;
       reviewBtn.disabled = !data.address;
+      if (!data.address) setMsg(strings.needDevnetWallet);
       updateBalanceLine();
       toInput.focus({ preventScroll: true });
     } catch (e: any) {

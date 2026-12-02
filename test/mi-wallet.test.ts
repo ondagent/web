@@ -11,7 +11,7 @@ const strings: WalletStrings = {
   bind: "Vincular wallet devnet", binding: "Vinculando…", bindUnavailable: "La vinculación todavía no está disponible en este entorno.",
   copy: "Copiar dirección", copied: "Dirección copiada",
   noBalances: "Sin saldos todavía.", balancesSimulated: "Saldo no disponible en modo simulado.", noGas: "Esta wallet no tiene SOL: sin SOL no puede pagar el gas de un envío.",
-  actionFailed: "No se pudo completar.", networkLabel: (n) => (n === "devnet" ? "Devnet" : "Mainnet"),
+  actionFailed: "No se pudo completar.", needDevnetWallet: "Esta función necesita una wallet devnet.", networkLabel: (n) => (n === "devnet" ? "Devnet" : "Mainnet"),
 };
 
 const ADDRESS = "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU";
@@ -318,4 +318,12 @@ test("sin cadena en modo simulado los saldos se explican como aviso del modo", a
   f.panel.show();
   await f.settle();
   assert.match(f.find("miWalletBalances").textContent!, /Saldo no disponible en modo simulado/);
+});
+
+test("sin wallet vinculada Mi Wallet explica que hace falta una wallet devnet", async () => {
+  const { find, panel, settle } = fixture(base({ load: async () => ({ wallet: null, network: null, balances: null, receive: null }) }));
+  panel.show();
+  await settle();
+  assert.equal(find("walletMsg").textContent, strings.needDevnetWallet);
+  assert.equal(find("walletEmpty").hidden, false);
 });

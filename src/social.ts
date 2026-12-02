@@ -41,6 +41,7 @@ export type SocialGateway = {
   friendRequest: (handle: string) => Promise<void>;
   follow: (handle: string, on: boolean) => Promise<void>;
   copy: (handle: string, capUsd: number | null) => Promise<void>;
+  account?: () => Promise<{ handle: string | null; demo: boolean }>;
   proposals: () => Promise<Proposal[]>;
   visibility: () => Promise<MyVisibility>;
   requests: () => Promise<FriendRequest[]>;
@@ -57,6 +58,7 @@ export type SocialStrings = {
   unavailable: string;
   paperBadge: string;
   limitNotice: string;
+  needHandleAccount: string;
   errors: Record<string, string>;
   visibilitySaved: string;
   relationship: (value: string) => string;
@@ -332,6 +334,19 @@ export function mountSocialPanel(root: HTMLElement, strings: SocialStrings, gate
     renderRequests();
   }
 
+  // Sin handle no hay a quién buscar ni quién te encuentre: la demo lo dice en
+  // vez de dejar el formulario muerto.
+  async function loadAccount() {
+    if (!gateway.account) return;
+    const me = await gateway.account().catch(() => null);
+    if (!open || !me) return;
+    if (!me.handle) {
+      setMsg(strings.needHandleAccount);
+      handleInput.disabled = true;
+      handleInput.setAttribute("aria-disabled", "true");
+    }
+  }
+
   async function loadVisibility() {
     const mine = ++vseq;
     const v = await gateway.visibility().catch(() => null);
@@ -361,6 +376,7 @@ export function mountSocialPanel(root: HTMLElement, strings: SocialStrings, gate
     timer = setInterval(tickAll, 1000);
     select(0);
     void loadVisibility();
+    void loadAccount();
     closeBtn.focus({ preventScroll: true });
   }
 

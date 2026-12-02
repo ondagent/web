@@ -14,6 +14,7 @@ const strings: SendStrings = {
   loading: "Cargando…", loadError: "No pude leer tu wallet.", expired: "Tu sesión venció.", unavailable: "El envío todavía no está disponible.",
   actionFailed: "No se pudo completar.", invalidAddress: "Dirección inválida.", invalidAmount: "Monto inválido.",
   limitNotice: NOTICE, limitExceeded: (u, d) => "Supera tu límite: usaste " + u + " de " + d + " USD.",
+  needDevnetWallet: "Esta función necesita una wallet devnet.",
   errors: { LIMIT_EXCEEDED: "Supera tu límite de hoy.", DESTINATION_COOLING_DOWN: "Destino en enfriamiento.", INSUFFICIENT_SOL_FOR_GAS: "Sin SOL para la comisión.", DESTINATION_NOT_ALLOWED: "Destino no permitido." },
   networkLabel: (n) => (n === "devnet" ? "DEVNET" : n), newAddress: "Dirección nueva: verificá cada carácter.", knownAddress: "Destino conocido.",
   cooldown: (t) => "Enfriamiento: " + t, expiresIn: (t) => "Vence en " + t, previewExpired: "Venció.",
@@ -370,4 +371,12 @@ test("Escape durante la preparación cierra y no deja atrapado al usuario", asyn
 test("Enviar no firma ni toca hooks de Privy: sólo pide la firma al gateway", () => {
   const source = readFileSync(new URL("../src/enviar.ts", import.meta.url), "utf8");
   assert.doesNotMatch(source, /signMessage|signTransaction|useSign|ondaWalletBridge|@privy-io/);
+});
+
+test("sin wallet devnet el panel dice qué falta en vez de dejar Revisar muerto", async () => {
+  const { find, panel, settle } = fixture(base({ load: async () => ({ address: null, network: null, balances: null }) }));
+  panel.show();
+  await settle();
+  assert.equal(find<HTMLButtonElement>("sendReview").disabled, true);
+  assert.equal(find("sendMsg").textContent, strings.needDevnetWallet);
 });

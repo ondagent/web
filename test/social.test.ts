@@ -11,6 +11,7 @@ const NOW = Date.parse("2026-12-02T15:00:00.000Z");
 const strings: SocialStrings = {
   loading: "Cargando…", loadError: "No pude leer tus datos.", expired: "Tu sesión venció.", actionFailed: "No se pudo completar.",
   notFound: "No encontramos ese perfil.", unavailable: "No disponible.", paperBadge: "PAPER · sin dinero real", limitNotice: NOTICE,
+  needHandleAccount: "Esta función necesita una cuenta con handle.",
   errors: { FOLLOW_REQUIRES_PUBLIC: "Sólo perfiles públicos.", COPY_CAP_EXCEEDED: "El tope supera tu límite.", RATE_LIMITED: "Demasiadas solicitudes." },
   visibilitySaved: "Visibilidad guardada.", relationship: (v) => "Rel:" + v, counts: (f, s) => f + " amigos, " + s + " seguidores",
   profileLine: (n, h, v) => n + " (@" + h + ") " + v, portfolioHidden: "Montos ocultos.", portfolioTotal: (u) => "Total US$ " + u,
@@ -420,4 +421,20 @@ test("una solicitud ya resuelta en otro lado desaparece de la bandeja", async ()
   (f.find("socialRequests").querySelector("button[data-action=accept]") as HTMLButtonElement).click();
   await f.settle();
   assert.equal(f.find("socialRequests").querySelectorAll("li").length, 0);
+});
+
+test("una cuenta sin handle explica que Social necesita handle y no deja el formulario muerto", async () => {
+  const { find, panel, settle } = fixture(base({ account: async () => ({ handle: null, demo: true }) }));
+  panel.show();
+  await settle();
+  assert.equal(find("socialMsg").textContent, strings.needHandleAccount);
+  assert.equal(find<HTMLInputElement>("socialHandle").disabled, true);
+});
+
+test("una cuenta con handle mantiene el buscador habilitado y sin aviso", async () => {
+  const { find, panel, settle } = fixture(base({ account: async () => ({ handle: "ana", demo: false }) }));
+  panel.show();
+  await settle();
+  assert.equal(find("socialMsg").textContent, "");
+  assert.equal(find<HTMLInputElement>("socialHandle").disabled, false);
 });
