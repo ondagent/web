@@ -504,7 +504,7 @@ function renderTicker(prices: Record<string, number> | null) {
       const prev = prevPrices[s];
       const flash = prev != null && p !== prev ? (p > prev ? "flash-up" : "flash-down") : "";
       prevPrices[s] = p;
-      return `<span class="tk ${flash}" title="${NAMES[s]} · ${S.livePriceJupiter}"><span class="sym">${s}</span><span class="pr num">$${fmtNum(p)}</span></span>`;
+      return `<span class="tk ${flash}" title="${NAMES[s]} · ${S.livePriceReference}"><span class="sym">${s}</span><span class="pr num">$${fmtNum(p)}</span></span>`;
     })
     .join("");
 }

@@ -14,9 +14,9 @@
 <div class="app" id="appShell">
   <header class="topstrip">
     <div class="brand"><span class="dot"></span>Onda <span class="mut" style="font-weight:400" data-i18n="tagline">· Tu agente inversor</span></div>
-    <nav class="tickers" id="ticker" data-i18n-aria="tickerAria" aria-label="Precios en vivo de Jupiter"></nav>
-    <div class="mktstate"><span class="mdot" id="liveDot"></span><span id="liveState" data-i18n="livePrices">Precios en vivo · Jupiter</span></div>
-    <span class="paper" title="Ejecución simulada sobre un ledger demo. Los precios son reales, de Jupiter."><span data-i18n="paperBadge">Paper · sin plata real</span></span>
+    <nav class="tickers" id="ticker" data-i18n-aria="tickerAria" aria-label="Precios de referencia del modo simulado"></nav>
+    <div class="mktstate"><span class="mdot" id="liveDot"></span><span id="liveState" data-i18n="livePrices">Precios de referencia · simulado</span></div>
+    <span class="paper" title="Ejecución simulada sobre un ledger demo. Los precios son de referencia fijos del modo simulado."><span data-i18n="paperBadge">Paper · sin plata real</span></span>
     <div class="account"><button id="langBtn" class="linklike" type="button" aria-label="Language / Idioma">EN</button><button id="tourBtn" class="linklike hidden" type="button"></button><button id="walletBtn" class="linklike hidden" type="button" aria-haspopup="dialog" aria-expanded="false" data-i18n="walletBtn">Wallet</button><button id="swapBtn" class="linklike hidden" type="button" aria-haspopup="dialog" aria-expanded="false" data-i18n="swapBtn">Swap</button><button id="sendBtn" class="linklike hidden" type="button" aria-haspopup="dialog" aria-expanded="false" data-i18n="sendBtn">Enviar</button><button id="accountBtn" class="linklike hidden" type="button" aria-haspopup="dialog" aria-expanded="false" data-i18n="accountBtn">Cuenta</button><span id="who"></span><button id="logout" class="linklike hidden" data-i18n="logout">Salir</button></div>
   </header>
 
@@ -27,7 +27,7 @@
       <div class="thread-inner">
         <div id="authPanel" class="authcard">
           <div class="auth-title" data-i18n="authTitle">Entrá para empezar</div>
-          <p class="mut" data-i18n="authBody">Creá tu cuenta demo. No hay fondos reales ni claves: es un ledger paper con precios de verdad, de Jupiter en vivo.</p>
+          <p class="mut" data-i18n="authBody">Creá tu cuenta demo. No hay fondos reales ni claves: es un ledger paper con precios de referencia simulados.</p>
           <div class="auth-form">
             <span class="field"><label for="email" data-i18n="email">Email</label><input id="email" type="email" autocomplete="email" placeholder="tu@email.com"></span>
             <span class="field"><label for="pass" data-i18n="password">Contraseña</label><input id="pass" type="password" autocomplete="current-password" placeholder="Mínimo 8 caracteres" data-i18n-ph="passPh"></span>
@@ -93,7 +93,7 @@
           <span class="a-l"><span class="tlogo usdc">$</span><span id="walletText">USDC disponible</span></span>
           <span class="a-v num" id="availValue">—</span>
         </div>
-        <p class="rail-note" id="walletDetail">Tu wallet paper es un ledger demo, sin claves ni fondos reales. Los precios vienen de Jupiter en vivo.</p>
+        <p class="rail-note" id="walletDetail">Tu wallet paper es un ledger demo, sin claves ni fondos reales. Los precios son de referencia, fijos del modo simulado.</p>
         <button id="mkWallet" class="btn-ghost wide hidden" data-i18n="createWallet">Crear wallet paper</button>
         <div id="depositBox" class="deposit hidden">
           <input id="depAmt" type="number" value="100" min="1" step="1" data-i18n-aria="depAmtAria" aria-label="Monto a cargar en USD">
