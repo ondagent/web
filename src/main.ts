@@ -9,7 +9,8 @@ import { mountPlanPage, mountPlanUnavailable, planCheckText, planErrorText, plan
 import { mountAccountPanel } from "./account-panel";
 import { mountWalletPanel as mountMiWallet } from "./mi-wallet";
 import { fromAtomic, mountSendPanel } from "./enviar";
-import { mountSwapPanel } from "./swap";
+import { mountSwapPanel, referencePriceOf } from "./swap";
+import { isSimulatedReadBlocked, noteServerMode } from "./simulated";
 import { SigningError, loadWeb3Codec, signAndSubmit } from "./signed-execution";
 const D = IS_EN ? DEN : DES;
 const API = import.meta.env.VITE_API_URL ?? "";
@@ -106,6 +107,7 @@ const miWallet = mountMiWallet($("appShell") as HTMLElement, {
   copy: S.walletCopy,
   copied: S.walletCopied,
   noBalances: S.walletNoBalances,
+  balancesSimulated: S.walletSimulatedBalances,
   noGas: S.walletNoGas,
   actionFailed: S.walletActionFailed,
   networkLabel: S.walletNetwork,
@@ -117,19 +119,24 @@ const miWallet = mountMiWallet($("appShell") as HTMLElement, {
       try { return await api("GET", path); }
       catch (e: any) { if (e?.status === 404) return fallback; throw e; }
     };
+    // Una lectura de la cadena en modo simulado vuelve sin datos: se cuenta como
+    // aviso del modo, no como falla. La identificación vive en src/simulated.ts.
     const soft = async (path: string) => {
-      try { return await api("GET", path); }
-      catch (e: any) { if (e?.status === 401 || e?.code === "UNAUTHORIZED") throw e; return null; }
+      try { return { data: await api("GET", path), simulated: false }; }
+      catch (e: any) {
+        if (e?.status === 401 || e?.code === "UNAUTHORIZED") throw e;
+        return { data: null, simulated: isSimulatedReadBlocked(e) };
+      }
     };
     const info = await required("/api/v1/server-info", null);
     const network: string | null = info?.network ?? null;
     const wallets = await required("/api/v1/wallets", { items: [] });
     const items: any[] = wallets.items ?? [];
     const wallet = items.find((w) => w.custody === "non-custodial") ?? items.find((w) => w.provider);
-    if (!wallet) return { wallet: null, network, balances: null, receive: null };
+    if (!wallet) return { wallet: null, network, balances: null, balancesSimulated: false, receive: null };
     const id = encodeURIComponent(wallet.id);
-    const [balances, receive] = await Promise.all([
-      soft(`/api/v1/wallets/${id}/balances`).then((r) => r?.balances ?? null),
+    const [balancesRead, receiveRead] = await Promise.all([
+      soft(`/api/v1/wallets/${id}/balances`),
       soft(`/api/v1/wallets/${id}/receive`),
     ]);
     return {
@@ -141,8 +148,9 @@ const miWallet = mountMiWallet($("appShell") as HTMLElement, {
         custody: wallet.custody,
       },
       network,
-      balances,
-      receive,
+      balances: balancesRead.data?.balances ?? null,
+      balancesSimulated: balancesRead.simulated,
+      receive: receiveRead.data,
     };
   },
   bind: async () => {
@@ -297,6 +305,9 @@ const swapPanel = mountSwapPanel($("appShell") as HTMLElement, {
   slippage: S.swapSlippage,
   priceImpact: S.swapPriceImpact,
   highImpact: S.swapHighImpact,
+  referencePrice: S.swapReferencePrice,
+  referenceFixed: S.swapReferenceFixed,
+  referenceUsed: S.swapReferenceUsed,
   cashAfter: S.swapCashAfter,
   policyOk: S.swapPolicyOk,
   policyMissing: S.swapPolicyMissing,
@@ -347,6 +358,7 @@ const swapPanel = mountSwapPanel($("appShell") as HTMLElement, {
       minOut: String(c.minOut ?? ""),
       slippageBps: Number(c.slippageBps),
       priceImpactPct: Number(c.priceImpactPct),
+      referencePrice: referencePriceOf(detail ?? c),
       mode,
       expiresAt: c.expiresAt ?? null,
       cashAfterUsd: cash,
@@ -646,7 +658,13 @@ async function refresh() {
     const [p, h] = await Promise.all([api("GET", "/api/v1/portfolio"), api("GET", "/api/v1/transactions")]);
     renderPortfolio(p);
     renderHistory(h.items || []);
-  } catch { /* sesión vencida o API caída: la UI queda en estado vacío */ }
+  } catch (e: any) {
+    // El modo simulado no consulta la cadena: el portfolio vuelve sin datos y se
+    // cuenta como aviso del modo. Cualquier otro error deja la UI como estaba.
+    if (!isSimulatedReadBlocked(e)) return;
+    renderPortfolio(null);
+    $("totalDetail").innerHTML = `<span class="mut">${esc(S.portfolioSimulated)}</span>`;
+  }
 }
 
 function startPrices() {
@@ -1277,6 +1295,7 @@ api("GET", "/api/v1/me")
   .then((j) => { csrf = j.csrfToken; showApp(j.email, j.demo, j.paperPlanVersion); })
   .catch(() => {});
 fetch(API + "/health").then((r) => r.json()).then((h) => {
+  noteServerMode(h);
   if (!h.demoModeEnabled) return;
   $("demoStart").textContent = D.demoCta; $("demoHint").textContent = D.demoCtaHint; $("demoBox").classList.remove("hidden");
 }).catch(() => {});

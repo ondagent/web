@@ -23,7 +23,10 @@ export function mountWalletPanel(api: string) {
       signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]),
     });
     if (response.status === 401) return null;
-    if (!response.ok) throw new Error("Balance request failed");
+    if (!response.ok) {
+      const body = await response.json().catch(() => null);
+      throw Object.assign(new Error(body?.error?.message ?? "Balance request failed"), { status: response.status, code: body?.error?.code });
+    }
     const snapshot: BalanceSnapshot = await response.json();
     if (!Number.isFinite(Date.parse(snapshot.asOf)) || !Array.isArray(snapshot.balances)
       || !snapshot.balances.every(({ symbol, amount }) => typeof symbol === "string" && /^\d+(?:\.\d+)?$/.test(amount))) {
@@ -69,6 +72,7 @@ export function mountWalletPanel(api: string) {
       loading: S.walletLoading,
       ready: state.snapshot ? S.walletUpdated(time.format(new Date(state.snapshot.asOf))) : "",
       rpcFailed: S.walletRpcFailed,
+      simulatedUnavailable: S.walletSimulatedBalances,
       sessionExpired: S.walletSessionExpired,
     };
     status.textContent = messages[state.status];

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, test } from "node:test";
 import { JSDOM } from "jsdom";
-import { mountSwapPanel, type SwapGateway, type SwapPreview, type SwapStrings } from "../src/swap.ts";
+import { mountSwapPanel, referencePriceOf, type SwapGateway, type SwapPreview, type SwapStrings } from "../src/swap.ts";
 
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const NOTICE = "límite provisional de USD 15, revisar antes de abrir al público";
@@ -14,7 +14,10 @@ const strings: SwapStrings = {
   limitNotice: NOTICE, limitExceeded: (u, d) => "Supera tu límite: usaste " + u + " de " + d + " USD.",
   errors: { PROVIDER_DOWN: "El swap no está disponible en este servidor ahora: el proveedor de precios no responde.", MIN_OUT_NOT_MET: "quedó por debajo del mínimo", LIMIT_EXCEEDED: "supera tu límite", CONFIRMATION_SUPERSEDED: "Hay una propuesta más nueva.", NOT_PAPER: "No es paper.", PROPOSAL_MISMATCH: "La propuesta no coincide.", expired: "Venció.", superseded: "Reemplazada.", NO_PROPOSAL: "Sin propuesta.", TX_POLICY_VIOLATION: "Política rechazó." },
   sideLabel: (s) => s, pay: "Pagás", receive: "Recibís", guaranteedMin: "Mínimo garantizado", slippage: "Slippage", priceImpact: "Impacto",
-  highImpact: "Impacto alto.", cashAfter: "Saldo paper después", policyOk: "Política ok.", policyMissing: "No pudimos verificar los efectos.", providerDown: "El swap no está disponible en este servidor ahora: el proveedor de precios no responde.", policyViolation: "Política rechazó.",
+  highImpact: "Impacto alto.", referencePrice: "Precio de referencia",
+  referenceFixed: "Precios de referencia fijos del modo simulado: no son precios de mercado.",
+  referenceUsed: (price, source) => "Precio de referencia usado: " + price + " — origen: " + source + ".",
+  cashAfter: "Saldo paper después", policyOk: "Política ok.", policyMissing: "No pudimos verificar los efectos.", providerDown: "El swap no está disponible en este servidor ahora: el proveedor de precios no responde.", policyViolation: "Política rechazó.",
   expiresIn: (t) => "Vence en " + t, previewExpired: "Venció.", notPaper: "No es paper.", signing: "Confirmando…",
   executed: "Ejecutado.", processing: "Procesando.", failed: (r) => "No se ejecutó: " + r, usd: (v) => "US$ " + v.toFixed(2),
 };
@@ -370,6 +373,42 @@ test("cerrar durante el confirm no cambia la vista del panel cerrado", async () 
 test("Swap no firma ni toca Privy: sólo decide por el gate paper", () => {
   const source = readFileSync(new URL("../src/swap.ts", import.meta.url), "utf8");
   assert.doesNotMatch(source, /signMessage|signTransaction|useSign|ondaWalletBridge|@privy-io/);
+});
+
+test("la vista previa dice que el precio es de referencia y no de mercado", async () => {
+  const { find, panel, settle, fill, review } = fixture();
+  panel.show();
+  await settle();
+  fill("4");
+  await review();
+  assert.equal(find("swapRefPrice").textContent, strings.referenceFixed);
+});
+
+test("cuando la cotización trae el precio usado, se muestra con su origen", async () => {
+  const { find, panel, settle, fill, review } = fixture(base({
+    prepare: async () => preview({ referencePrice: { priceUsd: 700, source: "fixture de referencia SPYx/USDC" } }),
+  }));
+  panel.show();
+  await settle();
+  fill("4");
+  await review();
+  assert.equal(find("swapRefPrice").textContent, "Precio de referencia usado: US$ 700.00 — origen: fixture de referencia SPYx/USDC.");
+});
+
+test("el precio de referencia sólo se toma del payload cuando viene completo", () => {
+  assert.deepEqual(referencePriceOf({ referencePrice: { priceUsd: 700, source: "fixture de referencia SPYx/USDC" } }), { priceUsd: 700, source: "fixture de referencia SPYx/USDC" });
+  assert.equal(referencePriceOf({}), null);
+  assert.equal(referencePriceOf({ referencePrice: { priceUsd: 700 } }), null);
+  assert.equal(referencePriceOf({ referencePrice: { priceUsd: 0, source: "x" } }), null);
+});
+
+test("el copy de Swap nombra el precio de referencia y nunca una cotización de mercado", () => {
+  const i18n = readFileSync(new URL("../src/i18n.ts", import.meta.url), "utf8");
+  const swapLines = i18n.split("\n").filter((l) => /swap[A-Z]\w*:|referencePrice/.test(l));
+  for (const line of swapLines) assert.doesNotMatch(line, /jupiter|en vivo/i, line);
+  const mercado = [...i18n.matchAll(/swap\w*: "[^"]*mercado[^"]*"/g)].map((m) => m[0]);
+  assert.ok(mercado.length > 0, "el copy tiene que decir que no es un precio de mercado");
+  for (const line of mercado) assert.match(line, /no (es|son)/, line);
 });
 
 test("el copy de Swap no promete retornos ni habla de dinero real", () => {

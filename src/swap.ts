@@ -20,6 +20,7 @@ export type SwapPreview = {
   minOut: string;
   slippageBps: number;
   priceImpactPct: number;
+  referencePrice?: { priceUsd: number; source: string } | null;
   mode: string;
   expiresAt: string | null;
   cashAfterUsd: number | null;
@@ -54,6 +55,9 @@ export type SwapStrings = {
   slippage: string;
   priceImpact: string;
   highImpact: string;
+  referencePrice: string;
+  referenceFixed: string;
+  referenceUsed: (price: string, source: string) => string;
   cashAfter: string;
   policyOk: string;
   policyMissing: string;
@@ -70,6 +74,17 @@ export type SwapStrings = {
 };
 
 const HIGH_IMPACT_PCT = 1;
+
+// El backend manda en la cotización paper el precio de referencia que usó y su
+// origen. Mientras ese campo no esté publicado, este es el único punto a tocar:
+// con el payload sin el campo, el panel cae al texto genérico del modo simulado.
+export const referencePriceOf = (payload: any): { priceUsd: number; source: string } | null => {
+  const priceUsd = Number(payload?.referencePrice?.priceUsd);
+  const source = payload?.referencePrice?.source;
+  return Number.isFinite(priceUsd) && priceUsd > 0 && typeof source === "string" && source
+    ? { priceUsd, source }
+    : null;
+};
 
 const clock = (ms: number) => {
   const s = Math.max(0, Math.ceil(ms / 1000));
@@ -97,6 +112,7 @@ export function mountSwapPanel(root: HTMLElement, strings: SwapStrings, gateway:
   const preview = find("swapPreview");
   const rows = find("swapRows");
   const impact = find("swapImpact");
+  const refPrice = find("swapRefPrice");
   const policyNote = find("swapPolicy");
   const countdown = find("swapExpires");
   const confirmBtn = find<HTMLButtonElement>("swapConfirm");
@@ -167,6 +183,9 @@ export function mountSwapPanel(root: HTMLElement, strings: SwapStrings, gateway:
     if (p.cashAfterUsd !== null) add(strings.cashAfter, strings.usd(p.cashAfterUsd));
     for (const d of p.policy?.deltas ?? []) add(d.symbol, d.amount);
     impact.textContent = Math.abs(p.priceImpactPct) >= HIGH_IMPACT_PCT ? strings.highImpact : "";
+    refPrice.textContent = p.referencePrice
+      ? strings.referenceUsed(strings.usd(p.referencePrice.priceUsd), p.referencePrice.source)
+      : strings.referenceFixed;
     policyNote.textContent = !p.policy ? strings.policyMissing : p.policy.verdict === "ok" ? strings.policyOk : strings.policyViolation;
     if (p.mode !== "paper") setMsg(strings.notPaper);
     showView("preview");

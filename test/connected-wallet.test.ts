@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createConnectedWallet, type BalanceSnapshot, type PhantomProvider, type PublicKey, type WalletNetwork, type WalletState } from "../src/connected-wallet.ts";
+import { noteServerMode } from "../src/simulated.ts";
 
 const A = "2AQdpHJ2JpcEgPiATUXjQxA8QmafFegfQwSLWSprPicm";
 const B = "11111111111111111111111111111111";
@@ -118,6 +119,18 @@ test("unauthorized account change and provider disconnect leave no listeners, ba
     assert.equal(f.listeners.size, 0);
     assert.deepEqual(f.calls, ["connect"]);
   }
+});
+
+test("en modo simulado la lectura sin cadena es un aviso del modo, no un error de red", async () => {
+  noteServerMode({ executionEnabled: false });
+  const f = fixture();
+  const connecting = f.wallet.connect();
+  f.approve();
+  await connecting;
+  f.requests[0].reject(Object.assign(new Error("RPC_UNAVAILABLE"), { code: "RPC_UNAVAILABLE", status: 503 }));
+  await Promise.resolve();
+  assert.equal(f.state().status, "simulatedUnavailable");
+  noteServerMode({ mode: "real", executionEnabled: true });
 });
 
 test("RPC error and wrong-cluster response show no amounts; retry works without reconnect", async () => {
