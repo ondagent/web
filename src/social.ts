@@ -119,6 +119,9 @@ export function mountSocialPanel(root: HTMLElement, strings: SocialStrings, gate
   const page = root.querySelector<HTMLElement>(".main");
   let open = false;
   let seq = 0;
+  let pseq = 0;
+  const resolved = new Set<string>();
+  const ticks = new Map<string, () => void>();
   let active = 0;
   let profile: Profile | null = null;
   let proposals: Proposal[] = [];
@@ -132,7 +135,7 @@ export function mountSocialPanel(root: HTMLElement, strings: SocialStrings, gate
   const setMsg = (text: string) => { msg.textContent = text; };
 
   function errorText(e: any): string {
-    if (e?.code === "UNAUTHORIZED") return strings.expired;
+    if (e?.status === 401 || e?.code === "UNAUTHORIZED") return strings.expired;
     if (e?.code === "PROFILE_NOT_FOUND" || e?.status === 404) return strings.errors[e?.code] ?? strings.notFound;
     if (e?.code && strings.errors[e.code]) return strings.errors[e.code];
     return strings.actionFailed;
@@ -150,28 +153,36 @@ export function mountSocialPanel(root: HTMLElement, strings: SocialStrings, gate
 
   function renderProposals() {
     list.replaceChildren();
+    ticks.clear();
     empty.hidden = proposals.length > 0;
     for (const p of proposals) {
       const row = doc.createElement("li");
       row.className = "social-proposal";
       row.dataset.id = p.id;
       const left = Date.parse(p.expiresAt) - now();
-      const expired = left <= 0;
+      const expired = !(left > 0);
+      const actionable = p.state === "pending_confirmation" && !!p.confirmationId;
       const text = doc.createElement("div");
+      const note = Object.assign(doc.createElement("p"), { className: "rail-note", textContent: expired ? strings.proposalExpired : strings.proposalExpires(clock(left)) });
       text.append(
         Object.assign(doc.createElement("p"), { className: "wallet-guide-title", textContent: strings.proposalLine(p.leaderHandle, p.side, p.symbol, String(p.amountUsd)) }),
-        Object.assign(doc.createElement("p"), { className: "rail-note", textContent: expired ? strings.proposalExpired : strings.proposalExpires(clock(left)) }),
+        note,
       );
       const actions = doc.createElement("div");
       actions.className = "account-actions";
       const ok = Object.assign(doc.createElement("button"), { type: "button", className: "btn-ghost", textContent: strings.confirm });
       const no = Object.assign(doc.createElement("button"), { type: "button", className: "btn-ghost", textContent: strings.reject });
-      ok.disabled = expired || busy.has(p.id);
+      ok.disabled = expired || !actionable || busy.has(p.id);
       no.disabled = busy.has(p.id);
       ok.dataset.action = "confirm";
       no.dataset.action = "reject";
       ok.addEventListener("click", () => void decide(p, "confirm"));
       no.addEventListener("click", () => void decide(p, "reject"));
+      ticks.set(p.id, () => {
+        const remaining = Date.parse(p.expiresAt) - now();
+        if (!(remaining > 0)) { note.textContent = strings.proposalExpired; ok.disabled = true; return; }
+        note.textContent = strings.proposalExpires(clock(remaining));
+      });
       actions.append(ok, no);
       row.append(text, actions);
       list.append(row);
@@ -185,14 +196,15 @@ export function mountSocialPanel(root: HTMLElement, strings: SocialStrings, gate
     setMsg("");
     try {
       const r = await gateway.decide(p, action);
+      resolved.add(p.id);
       proposals = proposals.filter((x) => x.id !== p.id);
-      setMsg(action === "reject" ? strings.proposalRejected : r.status === "executed" ? strings.proposalDone : strings.proposalFailed);
+      if (open) setMsg(action === "reject" ? strings.proposalRejected : r.status === "executed" ? strings.proposalDone : strings.proposalFailed);
     } catch (e: any) {
-      setMsg(e?.code === "NOT_PAPER" ? strings.proposalNotPaper : errorText(e));
-      if (e?.code === "NOT_PAPER" || e?.status === 404 || e?.status === 409) proposals = proposals.filter((x) => x.id !== p.id);
+      if (open) setMsg(e?.code === "NOT_PAPER" ? strings.proposalNotPaper : errorText(e));
+      if (e?.status === 404 || e?.status === 409) { resolved.add(p.id); proposals = proposals.filter((x) => x.id !== p.id); }
     } finally {
       busy.delete(p.id);
-      renderProposals();
+      if (open) { renderProposals(); (list.querySelector("button:not([disabled])") as HTMLElement | null ?? closeBtn).focus({ preventScroll: true }); }
     }
   }
 
@@ -202,13 +214,13 @@ export function mountSocialPanel(root: HTMLElement, strings: SocialStrings, gate
     try {
       const items = await gateway.proposals();
       if (!open || mine !== seq) return;
-      proposals = items;
+      proposals = items.filter((x) => !resolved.has(x.id));
       state.textContent = "";
       renderProposals();
     } catch (e: any) {
       if (!open || mine !== seq) return;
       state.textContent = "";
-      setMsg(e?.code === "UNAUTHORIZED" ? strings.expired : e?.status === 404 ? strings.proposalsEmpty : strings.loadError);
+      setMsg(e?.status === 401 || e?.code === "UNAUTHORIZED" ? strings.expired : e?.status === 404 ? strings.proposalsEmpty : strings.loadError);
       proposals = [];
       renderProposals();
     }
@@ -225,7 +237,7 @@ export function mountSocialPanel(root: HTMLElement, strings: SocialStrings, gate
 
   function renderPortfolio(view: PortfolioView) {
     folio.replaceChildren();
-    const hidden = view.hideAmounts;
+    const hidden = view.hideAmounts !== false || profile?.hideAmounts !== false;
     if (hidden) folio.append(Object.assign(doc.createElement("p"), { className: "rail-note", textContent: strings.portfolioHidden }));
     if (!hidden && view.totalUsd !== null) folio.append(Object.assign(doc.createElement("p"), { className: "rail-note", textContent: strings.portfolioTotal(String(view.totalUsd)) }));
     if (view.totalPct !== null) folio.append(Object.assign(doc.createElement("p"), { className: "rail-note", textContent: strings.portfolioPct(String(view.totalPct)) }));
@@ -243,7 +255,7 @@ export function mountSocialPanel(root: HTMLElement, strings: SocialStrings, gate
   }
 
   const tickAll = () => {
-    if (active === 2 && proposals.length) renderProposals();
+    if (active === 2) ticks.forEach((fn) => fn());
   };
 
   const siblings = () => [...root.children].filter((el) => el !== panel && !el.classList.contains("hidden"));
@@ -269,6 +281,9 @@ export function mountSocialPanel(root: HTMLElement, strings: SocialStrings, gate
     if (!open) return;
     open = false;
     seq++;
+    pseq++;
+    resolved.clear();
+    ticks.clear();
     if (timer) { clearInterval(timer); timer = null; }
     doc.removeEventListener("keydown", onKey);
     panel.classList.add("hidden");
@@ -312,8 +327,8 @@ export function mountSocialPanel(root: HTMLElement, strings: SocialStrings, gate
     const submit = visForm.querySelector<HTMLButtonElement>("button[type=submit]")!;
     void run(submit, async () => {
       const r = await gateway.setVisibility({ portfolio: visSelect.value as Visibility, hideAmounts: hideBox.checked });
-      visSelect.value = r.portfolio;
-      hideBox.checked = r.hideAmounts;
+      visSelect.value = ["private", "friends", "public"].includes(r.portfolio) ? r.portfolio : "private";
+      hideBox.checked = r.hideAmounts !== false;
       setMsg(strings.visibilitySaved);
     });
   });
@@ -325,17 +340,30 @@ export function mountSocialPanel(root: HTMLElement, strings: SocialStrings, gate
     if (!HANDLE.test(handle)) { setMsg(strings.invalidHandle); return; }
     card.hidden = true;
     profile = null;
-    void run(submit, async () => { showProfile(await gateway.lookup(handle)); });
+    const mine = ++pseq;
+    void run(submit, async () => {
+      const found = await gateway.lookup(handle);
+      if (!open || mine !== pseq) return;
+      showProfile(found);
+    });
   });
 
   friendBtn.addEventListener("click", () => void run(friendBtn, async () => { if (profile) { await gateway.friendRequest(profile.handle); setMsg(strings.friendSent); } }));
   followBtn.addEventListener("click", () => void run(followBtn, async () => { if (profile) { await gateway.follow(profile.handle, true); setMsg(strings.followed); } }));
   unfollowBtn.addEventListener("click", () => void run(unfollowBtn, async () => { if (profile) { await gateway.follow(profile.handle, false); setMsg(strings.unfollowed); } }));
-  portfolioBtn.addEventListener("click", () => void run(portfolioBtn, async () => { if (profile) renderPortfolio(await gateway.portfolio(profile.handle)); }));
+  portfolioBtn.addEventListener("click", () => void run(portfolioBtn, async () => {
+    if (!profile) return;
+    const mine = pseq;
+    const handle = profile.handle;
+    const view = await gateway.portfolio(handle);
+    if (!open || mine !== pseq || profile?.handle !== handle) return;
+    renderPortfolio(view);
+  }));
   copyBtn.addEventListener("click", () => void run(copyBtn, async () => {
     if (!profile) return;
-    const cap = Number(capInput.value.trim().replace(",", "."));
-    if (!Number.isFinite(cap) || cap <= 0) { setMsg(strings.invalidCap); return; }
+    const raw = capInput.value.trim().replace(",", ".");
+    const cap = Number(raw);
+    if (!/^\d+(\.\d{1,2})?$/.test(raw) || !(cap > 0)) { setMsg(strings.invalidCap); return; }
     await gateway.copy(profile.handle, cap);
     setMsg(strings.copyStarted);
   }));

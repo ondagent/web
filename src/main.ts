@@ -307,7 +307,7 @@ const socialPanel = mountSocialPanel($("appShell") as HTMLElement, {
 }, {
   setVisibility: async (input) => {
     const r = await api("PATCH", "/api/v1/me/visibility", input);
-    return { portfolio: r.portfolio, hideAmounts: !!r.hideAmounts };
+    return { portfolio: r.portfolio, hideAmounts: r.hideAmounts !== false };
   },
   lookup: async (handle) => {
     const r = await api("GET", `/api/v1/users/${encodeURIComponent(handle)}`);
@@ -316,14 +316,14 @@ const socialPanel = mountSocialPanel($("appShell") as HTMLElement, {
       displayName: String(r.displayName ?? r.handle ?? handle),
       visibility: String(r.visibility ?? "private"),
       relationship: String(r.relationship ?? "none"),
-      hideAmounts: !!r.hideAmounts,
+      hideAmounts: r.hideAmounts !== false,
       friendsCount: Number(r.friendsCount ?? 0),
       followersCount: Number(r.followersCount ?? 0),
     };
   },
   portfolio: async (handle) => {
     const r = await api("GET", `/api/v1/users/${encodeURIComponent(handle)}/portfolio`);
-    const hide = !!r.hideAmounts;
+    const hide = r.hideAmounts !== false;
     const summary = r.summary ?? {};
     return {
       visibility: String(r.visibility ?? ""),
@@ -345,9 +345,9 @@ const socialPanel = mountSocialPanel($("appShell") as HTMLElement, {
   },
   proposals: async () => {
     const r = await api("GET", "/api/v1/copy/proposals");
-    return (r.items ?? []).map((p: any) => ({
+    return (r.items ?? []).filter((p: any) => Number.isFinite(Number(p.amountUsd))).map((p: any) => ({
       id: String(p.id),
-      confirmationId: String(p.confirmationId ?? p.followerConfirmationId ?? p.id),
+      confirmationId: String(p.confirmationId ?? p.followerConfirmationId ?? ""),
       leaderHandle: String(p.leaderHandle),
       symbol: String(p.symbol),
       side: String(p.side),
@@ -357,12 +357,13 @@ const socialPanel = mountSocialPanel($("appShell") as HTMLElement, {
     }));
   },
   decide: async (proposal, action) => {
-    const id = proposal.confirmationId;
+    const id = encodeURIComponent(proposal.confirmationId);
+    if (!proposal.confirmationId) throw Object.assign(new Error("no confirmation"), { status: 409 });
     const reject = () => api("POST", `/api/v1/confirmations/${id}/reject`);
     if (action === "reject") { await reject(); return { status: "rejected" }; }
     const detail = await api("GET", `/api/v1/confirmations/${id}`);
+    if (detail.status !== undefined && detail.status !== "pending_confirmation") throw Object.assign(new Error("not pending"), { status: 409 });
     if (detail.mode !== "paper") {
-      await reject().catch(() => {});
       throw Object.assign(new Error("not paper"), { code: "NOT_PAPER" });
     }
     await api("POST", `/api/v1/confirmations/${id}/present`);
@@ -1247,6 +1248,7 @@ on("demoStart", "click", busy($("demoStart") as HTMLButtonElement, D.demoCtaBusy
   } catch (e: any) { setMsg(msg, e.message); }
 }));
 on("logout", "click", async () => {
+  socialPanel.close();
   closeLive();
   void connectedWallet.disconnect();
   try { await api("POST", "/api/v1/auth/logout"); } catch {}

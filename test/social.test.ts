@@ -219,7 +219,7 @@ test("una propuesta vencida no se puede confirmar", async () => {
   assert.match(find("socialProposals").textContent!, /Venció\./);
 });
 
-test("una propuesta que no es paper se descarta con su aviso", async () => {
+test("una propuesta que no es paper avisa y queda para que el usuario la rechace", async () => {
   const { find, panel, settle } = fixture(base({ decide: async () => { throw Object.assign(new Error("x"), { code: "NOT_PAPER" }); } }));
   panel.show();
   find("socialTabCopy").click();
@@ -227,7 +227,7 @@ test("una propuesta que no es paper se descarta con su aviso", async () => {
   (find("socialProposals").querySelector("button[data-action=confirm]") as HTMLButtonElement).click();
   await settle();
   assert.equal(find("socialMsg").textContent, "No es paper.");
-  assert.equal(find("socialProposals").querySelectorAll("li").length, 0);
+  assert.equal(find("socialProposals").querySelectorAll("li").length, 1);
 });
 
 test("bandeja vacía, error de carga y sesión vencida", async () => {
@@ -277,4 +277,77 @@ test("el copy de Social no promete retornos", () => {
   const lines = i18n.split("\n").filter((l) => /social[A-Z]\w*:/.test(l));
   assert.ok(lines.length > 10);
   for (const line of lines) assert.doesNotMatch(line, /ganancia|rendimiento garantizado|profit|guaranteed return/i, line);
+});
+
+const openCopy = async (gateway: SocialGateway) => {
+  const f = fixture(gateway);
+  f.panel.show();
+  f.find("socialTabCopy").click();
+  await f.settle();
+  return f;
+};
+const confirmBtn = (f: ReturnType<typeof fixture>) => f.find("socialProposals").querySelector("button[data-action=confirm]") as HTMLButtonElement;
+
+test("sin confirmationId o fuera de pending_confirmation no se puede confirmar", async () => {
+  const noId = await openCopy(base({ proposals: async () => [proposal({ confirmationId: "" })] }));
+  assert.equal(confirmBtn(noId).disabled, true);
+  const done = await openCopy(base({ proposals: async () => [proposal({ state: "executed" })] }));
+  assert.equal(confirmBtn(done).disabled, true);
+});
+
+test("el contador avanza sin recrear los botones", async () => {
+  let clock = NOW;
+  const { window } = new JSDOM(html, { url: "https://onda.test/" });
+  const find = (id: string) => window.document.getElementById(id)!;
+  const panel = mountSocialPanel(find("appShell"), strings, base(), () => clock);
+  mounted.push(panel);
+  panel.show();
+  find("socialTabCopy").click();
+  for (let i = 0; i < 5; i++) await flush();
+  const before = find("socialProposals").querySelector("button[data-action=confirm]");
+  clock = NOW + 30000;
+  await new Promise((r) => setTimeout(r, 1100));
+  assert.equal(find("socialProposals").querySelector("button[data-action=confirm]"), before);
+  assert.match(find("socialProposals").textContent!, /Vence en 00:30/);
+});
+
+test("una cartera sin hideAmounts no pinta montos", async () => {
+  const f = fixture(base({ portfolio: async () => ({ visibility: "friends", hideAmounts: undefined as any, totalUsd: 999, totalPct: 1, positions: [{ symbol: "SPYx", weightPct: 50, valueUsd: 500 }] }) }));
+  f.panel.show();
+  await f.lookup();
+  f.find("socialShowPortfolio").click();
+  await f.settle();
+  assert.doesNotMatch(f.find("socialPortfolio").textContent!, /999|500/);
+});
+
+test("un 401 con cualquier código muestra sesión vencida", async () => {
+  const f = fixture(base({ lookup: async () => { throw Object.assign(new Error("x"), { status: 401, code: "OTHER" }); } }));
+  f.panel.show();
+  await f.lookup();
+  assert.equal(f.find("socialMsg").textContent, "Tu sesión venció.");
+});
+
+test("una búsqueda lenta no reabre el perfil en un panel cerrado", async () => {
+  const slow: { resolve?: (p: Profile) => void } = {};
+  const f = fixture(base({ lookup: () => new Promise<Profile>((r) => { slow.resolve = r; }) }));
+  f.panel.show();
+  await f.lookup("aaa");
+  f.panel.close();
+  slow.resolve!(dino);
+  await f.settle();
+  assert.equal(f.find("socialProfile").hidden, true);
+});
+
+test("un tope con notación científica o hexadecimal es inválido", async () => {
+  let copied = 0;
+  const f = fixture(base({ copy: async () => { copied++; } }));
+  f.panel.show();
+  await f.lookup();
+  for (const v of ["1e3", "0x10"]) {
+    f.find<HTMLInputElement>("socialCap").value = v;
+    f.find("socialCopyStart").click();
+    await f.settle();
+  }
+  assert.equal(copied, 0);
+  assert.equal(f.find("socialMsg").textContent, "Tope inválido.");
 });
