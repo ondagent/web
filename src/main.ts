@@ -10,7 +10,7 @@ import { mountAccountPanel } from "./account-panel";
 import { mountWalletPanel as mountMiWallet } from "./mi-wallet";
 import { fromAtomic, mountSendPanel } from "./enviar";
 import { mountSwapPanel, referencePriceOf } from "./swap";
-import { isSimulatedReadBlocked, noteServerMode } from "./simulated";
+import { isSimulatedReadBlocked } from "./simulated";
 import { SigningError, loadWeb3Codec, signAndSubmit } from "./signed-execution";
 const D = IS_EN ? DEN : DES;
 const API = import.meta.env.VITE_API_URL ?? "";
@@ -534,6 +534,8 @@ function renderPortfolio(p: any) {
     $("totalDetail").innerHTML = positions.length
       ? `<span class="mut">${esc(S.totalDetailPos(fmtUsd(p.paperUsdc), positions.length))}</span>`
       : `<span class="mut">${S.totalDetailAllUsdc}</span>`;
+    if (p.priceSource === "fixtures") $("totalDetail").innerHTML += ` <span class="mut">· ${esc(S.portfolioReferencePrices)}</span>`;
+    if (p.real?.available === false) $("totalDetail").innerHTML += ` <span class="mut">· ${esc(S.portfolioRealUnavailable)}</span>`;
     renderSpark(total);
   } else {
     $("totalValue").textContent = "—";
@@ -658,8 +660,9 @@ async function refresh() {
     renderPortfolio(p);
     renderHistory(h.items || []);
   } catch (e: any) {
-    // El modo simulado no consulta la cadena: el portfolio vuelve sin datos y se
-    // cuenta como aviso del modo. Cualquier otro error deja la UI como estaba.
+    // Si el servidor aún no sirve el portfolio con fixtures, el modo simulado
+    // contesta SIMULATED_NO_CHAIN y se cuenta como aviso del modo; cualquier otro
+    // error deja la UI como estaba.
     if (!isSimulatedReadBlocked(e)) return;
     renderPortfolio(null);
     $("totalDetail").innerHTML = `<span class="mut">${esc(S.portfolioSimulated)}</span>`;
@@ -1294,7 +1297,6 @@ api("GET", "/api/v1/me")
   .then((j) => { csrf = j.csrfToken; showApp(j.email, j.demo, j.paperPlanVersion); })
   .catch(() => {});
 fetch(API + "/health").then((r) => r.json()).then((h) => {
-  noteServerMode(h);
   if (!h.demoModeEnabled) return;
   $("demoStart").textContent = D.demoCta; $("demoHint").textContent = D.demoCtaHint; $("demoBox").classList.remove("hidden");
 }).catch(() => {});

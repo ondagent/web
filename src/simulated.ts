@@ -1,16 +1,9 @@
-// El modo simulado corre sin RPC: las lecturas que dependen de la cadena —saldos
-// de la wallet conectada, saldos de la wallet propia y el portfolio— vuelven sin
-// datos. Eso es un estado del modo, no una falla del usuario, así que la UI lo
-// cuenta como aviso informativo. El código y el mensaje exactos los fija AGEN-32
-// en el backend: hasta entonces el mapeo vive acá, en un solo lugar, para que
-// enchufarlo sea cambiar esta función y su test.
-let simulatedReads = false;
-
-export const noteServerMode = (info: { mode?: string; executionEnabled?: boolean } | null) => {
-  simulatedReads = info?.mode === "paper" || info?.executionEnabled === false;
-};
+// El modo paper corre sin RPC: las dos lecturas de saldo on-chain vuelven con
+// 503 y el código SIMULATED_NO_CHAIN, que describe el modo y no una falla. Es
+// distinto de RPC_UNAVAILABLE, que significa que hay RPC configurado y no
+// contestó: ese sí es un corte transitorio y puede ofrecer reintento.
+const SIMULATED_NO_CHAIN = "SIMULATED_NO_CHAIN";
 
 type ReadFailure = { status?: number; code?: string } | null | undefined;
 
-export const isSimulatedReadBlocked = (failure: ReadFailure) =>
-  simulatedReads && (failure?.code === "RPC_UNAVAILABLE" || failure?.status === 503);
+export const isSimulatedReadBlocked = (failure: ReadFailure) => failure?.code === SIMULATED_NO_CHAIN;

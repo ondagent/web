@@ -47,7 +47,7 @@ export function mountWalletPanel(api: string) {
       const midpoint = Math.ceil(value.length / 2);
       address.replaceChildren(value.slice(0, midpoint), document.createElement("wbr"), value.slice(midpoint));
     }
-    refresh.hidden = !connected;
+    refresh.hidden = !connected || state.status === "simulatedUnavailable";
     refresh.disabled = state.status === "loading";
     refresh.textContent = state.status === "rpcFailed" ? S.walletRetry : S.walletRefresh;
 
