@@ -2,14 +2,30 @@
 import { chromium } from "playwright";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { guardedClient } from "./e2e/guard.ts";
+import { resolveTargets, checkServed, checkHealth, summarize } from "./e2e/target.ts";
 
-const TARGET = "https://onda-stg.salmonstone-e1f2276b.centralus.azurecontainerapps.io";
-const BASE = "http://localhost:5311";
+const targets = resolveTargets();
+const TARGET = targets.api;
+const BASE = targets.web;
 const OUT = process.env.ONDA_E2E_OUT ?? new URL("./e2e-out/", import.meta.url).pathname;
 mkdirSync(OUT, { recursive: true });
 
 const client = guardedClient(TARGET);
+const pageGet = async (path) => {
+  if (targets.sameOrigin) return client.get(path);
+  const res = await fetch(`${BASE}${path}`, { redirect: "manual" });
+  if (res.status >= 300 && res.status < 400) {
+    throw new Error(`[REDIRECT] GET ${path} redirige a ${res.headers.get("location") ?? "otro origen"}`);
+  }
+  return res;
+};
+
 const identity = await client.checkIdentity();
+const served = await checkServed(targets, pageGet);
+const health = await checkHealth(pageGet);
+const preflight = { targets, served, health, identity };
+const TABLE_HEAD = ["| paso | endpoints | resultado | nota |", "| --- | --- | --- | --- |"];
+writeFileSync(`${OUT}/steps-social.md`, `${TABLE_HEAD.join("\n")}\n`);
 
 const log = [];
 const steps = [];
@@ -112,6 +128,24 @@ await step("5-propuestas-copy", async () => {
   return { msg: await text(b.page, "#socialMsg"), items: await b.page.evaluate(() => document.querySelectorAll("#socialProposals li").length), empty: await b.page.evaluate(() => !document.getElementById("socialProposalsEmpty").hidden) };
 });
 
-writeFileSync(`${OUT}/net-social-good.json`, JSON.stringify({ identity, handleB, steps, log }, null, 1));
+const summary = summarize(log);
+const table = [
+  ...TABLE_HEAD,
+  ...steps.map((s) => `| ${s.step} | ${(s.calls ?? []).join("<br>") || "—"} | ${s.ok ? "OK" : "bloqueado"} | ${s.error ?? ""} |`),
+].join("\n");
+
+writeFileSync(`${OUT}/net-social-good.json`, JSON.stringify({ preflight, handleB, steps, summary, log }, null, 1));
+writeFileSync(`${OUT}/steps-social.md`, `${table}\n`);
 await browser.close();
-console.log(JSON.stringify({ identity, handleB, steps }, null, 1));
+console.log(
+  JSON.stringify(
+    {
+      preflight,
+      handleB,
+      steps,
+      summary: { total: summary.total, informational: summary.informational.length, failures: summary.failures },
+    },
+    null,
+    1,
+  ),
+);

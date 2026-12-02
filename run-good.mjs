@@ -5,23 +5,38 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { Keypair, VersionedTransaction } from "@solana/web3.js";
 import { createPrivateKey, sign as nodeSign } from "node:crypto";
 import { guardedClient } from "./e2e/guard.ts";
+import { resolveTargets, checkServed, checkHealth, summarize } from "./e2e/target.ts";
 
-const TARGET = "https://onda-stg.salmonstone-e1f2276b.centralus.azurecontainerapps.io";
-const BASE = "http://localhost:5310";
+// Un solo origen manda: ONDA_STAGING_URL apunta la API y la web al mismo host,
+// que es el que sirve el dist cuando staging corre con SERVE_WEB=true.
+const targets = resolveTargets();
+const TARGET = targets.api;
+const BASE = targets.web;
 const OUT = process.env.ONDA_E2E_OUT ?? new URL("./e2e-out/", import.meta.url).pathname;
 mkdirSync(OUT, { recursive: true });
 
 const client = guardedClient(TARGET);
+const pageGet = async (path) => {
+  if (targets.sameOrigin) return client.get(path);
+  const res = await fetch(`${BASE}${path}`, { redirect: "manual" });
+  if (res.status >= 300 && res.status < 400) {
+    throw new Error(`[REDIRECT] GET ${path} redirige a ${res.headers.get("location") ?? "otro origen"}`);
+  }
+  return res;
+};
+
 const identity = await client.checkIdentity();
+const served = await checkServed(targets, pageGet);
+const health = await checkHealth(pageGet);
 const info = await (await client.get("/api/v1/server-info")).json();
 const flags = info.flags ?? {};
 const anon = {};
 for (const p of ["/api/v1/friends", "/api/v1/copy/proposals", "/api/v1/me/visibility", "/api/v1/users/sonda"]) {
   anon[p] = (await client.get(p)).status;
 }
-const proxied = await (await fetch(`${BASE}/health`)).json();
-if (proxied.env !== "staging") throw new Error(`el proxy local sirve env=${proxied.env}`);
-const preflight = { identity, flags, anon, proxiedEnv: proxied.env };
+const preflight = { targets, served, health, identity, flags, anon };
+const TABLE_HEAD = ["| paso | endpoints | resultado | nota |", "| --- | --- | --- | --- |"];
+writeFileSync(`${OUT}/steps.md`, `${TABLE_HEAD.join("\n")}\n`);
 
 const log = [];
 const steps = [];
@@ -133,6 +148,43 @@ await step("6-swap-paper", async () => {
   return { review, msg: await text("#swapMsg"), done: await text("#swapDoneText"), mode: await text("#swapMode") };
 });
 
-writeFileSync(`${OUT}/net-good.json`, JSON.stringify({ preflight, address, email, steps, log, errs }, null, 1));
+await step("7-estados-esperados", async () => {
+  const probe = (path) =>
+    page.evaluate(async (p) => {
+      const r = await fetch(p, { headers: { accept: "application/json" } });
+      const t = await r.text();
+      let b = null;
+      try { b = JSON.parse(t); } catch {}
+      return { status: r.status, body: b };
+    }, path);
+  const portfolio = await probe("/api/v1/portfolio");
+  const balances = await probe("/api/v1/connected-wallet/balances");
+  const codeOf = (b) => b?.code ?? b?.error?.code ?? b?.error ?? null;
+  return {
+    portfolio: { status: portfolio.status, priceSource: portfolio.body?.priceSource, real: portfolio.body?.real },
+    balances: { status: balances.status, code: codeOf(balances.body) },
+  };
+});
+
+const summary = summarize(log);
+const table = [
+  ...TABLE_HEAD,
+  ...steps.map((s) => `| ${s.step} | ${(s.calls ?? []).join("<br>") || "—"} | ${s.ok ? "OK" : "bloqueado"} | ${s.error ?? ""} |`),
+].join("\n");
+
+writeFileSync(`${OUT}/net-good.json`, JSON.stringify({ preflight, address, email, steps, summary, log, errs }, null, 1));
+writeFileSync(`${OUT}/steps.md`, `${table}\n`);
 await browser.close();
-console.log(JSON.stringify({ preflight, address, steps, errs }, null, 1));
+console.log(
+  JSON.stringify(
+    {
+      preflight,
+      address,
+      steps,
+      summary: { total: summary.total, informational: summary.informational.length, failures: summary.failures },
+      errs,
+    },
+    null,
+    1,
+  ),
+);
