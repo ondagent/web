@@ -139,13 +139,28 @@ await step("6-swap-paper", async () => {
   await page.selectOption("#swapSide", "buy").catch(() => {});
   await page.selectOption("#swapAsset", "SPYx").catch(() => {});
   await page.fill("#swapAmount", "5");
+  const previewWait = page.waitForResponse(
+    (r) => /\/api\/v1\/swap\//.test(r.url()) && r.request().method() === "POST",
+    { timeout: 20000 },
+  );
   await page.click("#swapForm button[type=submit]");
-  await page.waitForTimeout(4000);
+  const previewRes = await previewWait;
+  const payload = await previewRes.json().catch(() => null);
+  await page.waitForTimeout(2500);
   await shot("b06-swap-preview");
   const review = await text("#swapReview");
   const btn = await page.$("#swapConfirm:not([disabled])");
   if (btn) { await btn.click(); await page.waitForTimeout(9000); await shot("b07-swap-confirmado"); }
-  return { review, msg: await text("#swapMsg"), done: await text("#swapDoneText"), mode: await text("#swapMode") };
+  return {
+    previewStatus: previewRes.status(),
+    simulated: payload?.simulated ?? null,
+    referencePrice: payload?.referencePrice ?? null,
+    quoteMode: payload?.mode ?? null,
+    review,
+    msg: await text("#swapMsg"),
+    done: await text("#swapDoneText"),
+    mode: await text("#swapMode"),
+  };
 });
 
 await step("7-estados-esperados", async () => {
@@ -161,8 +176,17 @@ await step("7-estados-esperados", async () => {
   const balances = await probe("/api/v1/connected-wallet/balances");
   const codeOf = (b) => b?.code ?? b?.error?.code ?? b?.error ?? null;
   return {
-    portfolio: { status: portfolio.status, priceSource: portfolio.body?.priceSource, real: portfolio.body?.real },
-    balances: { status: balances.status, code: codeOf(balances.body) },
+    portfolio: {
+      status: portfolio.status,
+      priceSource: portfolio.body?.priceSource,
+      real: portfolio.body?.real,
+      asDeclared: portfolio.status === 200 && portfolio.body?.priceSource === "fixtures" && portfolio.body?.real?.available === false,
+    },
+    balances: {
+      status: balances.status,
+      code: codeOf(balances.body),
+      asDeclared: balances.status === 503 && codeOf(balances.body) === "SIMULATED_NO_CHAIN",
+    },
   };
 });
 
