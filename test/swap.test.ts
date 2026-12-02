@@ -14,14 +14,14 @@ const strings: SwapStrings = {
   limitNotice: NOTICE, limitExceeded: (u, d) => "Supera tu límite: usaste " + u + " de " + d + " USD.",
   errors: { MIN_OUT_NOT_MET: "quedó por debajo del mínimo", LIMIT_EXCEEDED: "supera tu límite", CONFIRMATION_SUPERSEDED: "Hay una propuesta más nueva.", NOT_PAPER: "No es paper.", PROPOSAL_MISMATCH: "La propuesta no coincide.", expired: "Venció.", superseded: "Reemplazada.", NO_PROPOSAL: "Sin propuesta.", TX_POLICY_VIOLATION: "Política rechazó." },
   sideLabel: (s) => s, pay: "Pagás", receive: "Recibís", guaranteedMin: "Mínimo garantizado", slippage: "Slippage", priceImpact: "Impacto",
-  highImpact: "Impacto alto.", cashAfter: "Saldo paper después", policyOk: "Política ok.", policyViolation: "Política rechazó.",
+  highImpact: "Impacto alto.", cashAfter: "Saldo paper después", policyOk: "Política ok.", policyMissing: "No pudimos verificar los efectos.", policyViolation: "Política rechazó.",
   expiresIn: (t) => "Vence en " + t, previewExpired: "Venció.", notPaper: "No es paper.", signing: "Confirmando…",
   executed: "Ejecutado.", processing: "Procesando.", failed: (r) => "No se ejecutó: " + r, usd: (v) => "US$ " + v.toFixed(2),
 };
 
 const preview = (over: Partial<SwapPreview> = {}): SwapPreview => ({
   id: "c_01", side: "buy", symbol: "SPYx", amountUsd: 4, quotedOut: "0.0055", quoteIn: null, minOut: "0.0054", slippageBps: 50, priceImpactPct: 0.04,
-  mode: "paper", expiresAt: null, cashAfterUsd: 96, policy: null, ...over,
+  mode: "paper", expiresAt: null, cashAfterUsd: 96, policy: { verdict: "ok", reasons: [], deltas: [] }, ...over,
 });
 
 const base = (over: Partial<SwapGateway> = {}): SwapGateway => ({
@@ -377,4 +377,14 @@ test("el copy de Swap no promete retornos ni habla de dinero real", () => {
   const swapLines = i18n.split("\n").filter((l) => /swap[A-Z]\w*:/.test(l));
   assert.ok(swapLines.length > 10);
   for (const line of swapLines) assert.doesNotMatch(line, /ganancia|rendimiento garantizado|profit|guaranteed return|returns?\b/i, line);
+});
+
+test("sin política verificada no se puede confirmar", async () => {
+  const { find, panel, settle, fill, review } = fixture(base({ prepare: async () => preview({ policy: null }) }));
+  panel.show();
+  await settle();
+  fill("4");
+  await review();
+  assert.equal(find<HTMLButtonElement>("swapConfirm").disabled, true);
+  assert.match(find("swapPolicy").textContent!, /No pudimos verificar/);
 });

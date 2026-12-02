@@ -298,6 +298,7 @@ const swapPanel = mountSwapPanel($("appShell") as HTMLElement, {
   highImpact: S.swapHighImpact,
   cashAfter: S.swapCashAfter,
   policyOk: S.swapPolicyOk,
+  policyMissing: S.swapPolicyMissing,
   policyViolation: S.swapPolicyViolation,
   expiresIn: S.swapExpiresIn,
   previewExpired: S.swapPreviewExpired,

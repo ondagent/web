@@ -56,6 +56,7 @@ export type SwapStrings = {
   highImpact: string;
   cashAfter: string;
   policyOk: string;
+  policyMissing: string;
   policyViolation: string;
   expiresIn: (remaining: string) => string;
   previewExpired: string;
@@ -141,7 +142,7 @@ export function mountSwapPanel(root: HTMLElement, strings: SwapStrings, gateway:
     const left = deadline - now();
     const expired = deadline > 0 && left <= 0;
     countdown.textContent = deadline === 0 ? "" : expired ? strings.previewExpired : strings.expiresIn(clock(left));
-    confirmBtn.disabled = busy || expired || deadline === 0 || current.mode !== "paper" || (current.policy !== null && current.policy.verdict !== "ok");
+    confirmBtn.disabled = busy || expired || deadline === 0 || current.mode !== "paper" || current.policy?.verdict !== "ok";
   }
 
   function renderPreview(p: SwapPreview) {
@@ -165,7 +166,7 @@ export function mountSwapPanel(root: HTMLElement, strings: SwapStrings, gateway:
     if (p.cashAfterUsd !== null) add(strings.cashAfter, strings.usd(p.cashAfterUsd));
     for (const d of p.policy?.deltas ?? []) add(d.symbol, d.amount);
     impact.textContent = Math.abs(p.priceImpactPct) >= HIGH_IMPACT_PCT ? strings.highImpact : "";
-    policyNote.textContent = !p.policy ? "" : p.policy.verdict === "ok" ? strings.policyOk : strings.policyViolation;
+    policyNote.textContent = !p.policy ? strings.policyMissing : p.policy.verdict === "ok" ? strings.policyOk : strings.policyViolation;
     if (p.mode !== "paper") setMsg(strings.notPaper);
     showView("preview");
     tick();
