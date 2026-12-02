@@ -17,7 +17,7 @@
     <nav class="tickers" id="ticker" data-i18n-aria="tickerAria" aria-label="Precios en vivo de Jupiter"></nav>
     <div class="mktstate"><span class="mdot" id="liveDot"></span><span id="liveState" data-i18n="livePrices">Precios en vivo · Jupiter</span></div>
     <span class="paper" title="Ejecución simulada sobre un ledger demo. Los precios son reales, de Jupiter."><span data-i18n="paperBadge">Paper · sin plata real</span></span>
-    <div class="account"><button id="langBtn" class="linklike" type="button" aria-label="Language / Idioma">EN</button><button id="tourBtn" class="linklike hidden" type="button"></button><button id="walletBtn" class="linklike hidden" type="button" aria-haspopup="dialog" aria-expanded="false" data-i18n="walletBtn">Wallet</button><button id="sendBtn" class="linklike hidden" type="button" aria-haspopup="dialog" aria-expanded="false" data-i18n="sendBtn">Enviar</button><button id="accountBtn" class="linklike hidden" type="button" aria-haspopup="dialog" aria-expanded="false" data-i18n="accountBtn">Cuenta</button><span id="who"></span><button id="logout" class="linklike hidden" data-i18n="logout">Salir</button></div>
+    <div class="account"><button id="langBtn" class="linklike" type="button" aria-label="Language / Idioma">EN</button><button id="tourBtn" class="linklike hidden" type="button"></button><button id="walletBtn" class="linklike hidden" type="button" aria-haspopup="dialog" aria-expanded="false" data-i18n="walletBtn">Wallet</button><button id="swapBtn" class="linklike hidden" type="button" aria-haspopup="dialog" aria-expanded="false" data-i18n="swapBtn">Swap</button><button id="sendBtn" class="linklike hidden" type="button" aria-haspopup="dialog" aria-expanded="false" data-i18n="sendBtn">Enviar</button><button id="accountBtn" class="linklike hidden" type="button" aria-haspopup="dialog" aria-expanded="false" data-i18n="accountBtn">Cuenta</button><span id="who"></span><button id="logout" class="linklike hidden" data-i18n="logout">Salir</button></div>
   </header>
 
   <div id="demoBanner" class="demo-banner hidden" role="status"><b class="demo-tag" id="demoTag"></b><span id="demoBody"></span><button id="demoLeave" class="linklike" type="button"></button></div>
@@ -299,6 +299,43 @@
       </div>
       <p id="sendMsg" class="form-msg" role="alert"></p>
       <div class="account-actions"><button type="button" id="sendRetry" class="btn-ghost hidden" data-i18n="accountRetry">Reintentar</button></div>
+    </div>
+  </div>
+  <div class="account-panel hidden" id="swapPanel" role="dialog" aria-modal="true" aria-labelledby="swapTitle">
+    <div class="account-card wallet-card">
+      <div class="account-head">
+        <h2 id="swapTitle" data-i18n="swapTitle">Swap</h2>
+        <button type="button" id="swapClose" class="linklike" data-i18n="accountClose">Cerrar</button>
+      </div>
+      <p class="wallet-net" id="swapMode"></p>
+      <p class="limit-notice" id="swapLimitNotice"></p>
+      <p id="swapState" class="rail-note" role="status"></p>
+      <p id="swapEmpty" class="rail-note" hidden data-i18n="swapEmpty">No hay activos para operar ahora. Volvé a intentar más tarde.</p>
+      <form id="swapForm" hidden>
+        <p class="rail-note" data-i18n="swapNote">Operás con saldo paper.</p>
+        <label class="field"><span data-i18n="swapSideLabel">Operación</span><select id="swapSide"><option value="buy" data-i18n="swapSideBuy">Comprar</option><option value="sell" data-i18n="swapSideSell">Vender</option></select></label>
+        <label class="field"><span data-i18n="swapAssetLabel">Activo</span><select id="swapAsset"></select></label>
+        <label class="field"><span data-i18n="swapAmountLabel">Monto en USD</span><input id="swapAmount" type="text" inputmode="decimal" autocomplete="off" required></label>
+        <p class="rail-note" id="swapCash"></p>
+        <div class="account-actions"><button type="submit" id="swapReview" class="btn-ghost" data-i18n="swapReview">Revisar swap</button></div>
+      </form>
+      <div id="swapPreview" hidden>
+        <h3 data-i18n="swapPreviewTitle">Revisá los efectos antes de confirmar</h3>
+        <div id="swapRows"></div>
+        <p id="swapImpact" class="wallet-warning"></p>
+        <p id="swapPolicy" class="rail-note"></p>
+        <p id="swapExpires" class="rail-note"></p>
+        <div class="account-actions">
+          <button type="button" id="swapConfirm" class="btn-ghost" data-i18n="swapConfirm">Confirmar</button>
+          <button type="button" id="swapCancel" class="btn-ghost" data-i18n="swapCancel">Cancelar</button>
+        </div>
+      </div>
+      <div id="swapDone" hidden>
+        <p id="swapDoneText" class="wallet-guide-title"></p>
+        <div class="account-actions"><button type="button" id="swapDoneClose" class="btn-ghost" data-i18n="swapDoneClose">Listo</button></div>
+      </div>
+      <p id="swapMsg" class="form-msg" role="alert"></p>
+      <div class="account-actions"><button type="button" id="swapRetry" class="btn-ghost hidden" data-i18n="accountRetry">Reintentar</button></div>
     </div>
   </div>
 </div>
