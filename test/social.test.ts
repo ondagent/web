@@ -10,7 +10,7 @@ const NOW = Date.parse("2026-12-02T15:00:00.000Z");
 
 const strings: SocialStrings = {
   loading: "Cargando…", loadError: "No pude leer tus datos.", expired: "Tu sesión venció.", actionFailed: "No se pudo completar.",
-  notFound: "No encontramos ese perfil.", paperBadge: "PAPER · sin dinero real", limitNotice: NOTICE,
+  notFound: "No encontramos ese perfil.", unavailable: "No disponible.", paperBadge: "PAPER · sin dinero real", limitNotice: NOTICE,
   errors: { FOLLOW_REQUIRES_PUBLIC: "Sólo perfiles públicos.", COPY_CAP_EXCEEDED: "El tope supera tu límite.", RATE_LIMITED: "Demasiadas solicitudes." },
   visibilitySaved: "Visibilidad guardada.", relationship: (v) => "Rel:" + v, counts: (f, s) => f + " amigos, " + s + " seguidores",
   profileLine: (n, h, v) => n + " (@" + h + ") " + v, portfolioHidden: "Montos ocultos.", portfolioTotal: (u) => "Total US$ " + u,
@@ -350,4 +350,12 @@ test("un tope con notación científica o hexadecimal es inválido", async () =>
   }
   assert.equal(copied, 0);
   assert.equal(f.find("socialMsg").textContent, "Tope inválido.");
+});
+
+test("una ruta ausente se avisa como no disponible y no como perfil inexistente", async () => {
+  const f = fixture(base({ proposals: async () => { throw Object.assign(new Error("x"), { status: 404, code: "NOT_FOUND" }); } }));
+  f.panel.show();
+  f.find("socialTabCopy").click();
+  await f.settle();
+  assert.equal(f.find("socialMsg").textContent, "No disponible.");
 });

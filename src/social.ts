@@ -49,6 +49,7 @@ export type SocialStrings = {
   expired: string;
   actionFailed: string;
   notFound: string;
+  unavailable: string;
   paperBadge: string;
   limitNotice: string;
   errors: Record<string, string>;
@@ -134,9 +135,10 @@ export function mountSocialPanel(root: HTMLElement, strings: SocialStrings, gate
   const focusables = () => [...panel.querySelectorAll<HTMLElement>("button:not([disabled]), input, select")].filter(shown);
   const setMsg = (text: string) => { msg.textContent = text; };
 
-  function errorText(e: any): string {
+  function errorText(e: any, on404: string = strings.unavailable): string {
     if (e?.status === 401 || e?.code === "UNAUTHORIZED") return strings.expired;
-    if (e?.code === "PROFILE_NOT_FOUND" || e?.status === 404) return strings.errors[e?.code] ?? strings.notFound;
+    if (e?.code === "PROFILE_NOT_FOUND") return strings.errors[e.code] ?? strings.notFound;
+    if (e?.status === 404) return strings.errors[e?.code] ?? on404;
     if (e?.code && strings.errors[e.code]) return strings.errors[e.code];
     return strings.actionFailed;
   }
@@ -220,9 +222,10 @@ export function mountSocialPanel(root: HTMLElement, strings: SocialStrings, gate
     } catch (e: any) {
       if (!open || mine !== seq) return;
       state.textContent = "";
-      setMsg(e?.status === 401 || e?.code === "UNAUTHORIZED" ? strings.expired : e?.status === 404 ? strings.proposalsEmpty : strings.loadError);
+      setMsg(e?.status === 401 || e?.code === "UNAUTHORIZED" ? strings.expired : e?.status === 404 ? strings.unavailable : strings.loadError);
       proposals = [];
       renderProposals();
+      empty.hidden = true;
     }
   }
 
@@ -313,12 +316,12 @@ export function mountSocialPanel(root: HTMLElement, strings: SocialStrings, gate
     else if (!event.shiftKey && doc.activeElement === last) { event.preventDefault(); first.focus(); }
   }
 
-  const run = async (button: HTMLButtonElement, work: () => Promise<void>) => {
+  const run = async (button: HTMLButtonElement, work: () => Promise<void>, map: (e: any) => string = (e) => errorText(e)) => {
     if (button.disabled) return;
     button.disabled = true;
     setMsg("");
     try { await work(); }
-    catch (e: any) { setMsg(errorText(e)); }
+    catch (e: any) { setMsg(map(e)); }
     finally { button.disabled = false; }
   };
 

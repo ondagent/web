@@ -266,6 +266,7 @@ const socialPanel = mountSocialPanel($("appShell") as HTMLElement, {
   expired: S.accountExpired,
   actionFailed: S.walletActionFailed,
   notFound: S.socialNotFound,
+  unavailable: S.socialUnavailable,
   paperBadge: S.socialPaperBadge,
   limitNotice: S.accountLimitNotice,
   errors: {
