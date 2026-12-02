@@ -2,7 +2,7 @@
 import { chromium } from "playwright";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { guardedClient } from "./e2e/guard.ts";
-import { resolveTargets, checkServed, checkHealth, summarize } from "./e2e/target.ts";
+import { resolveTargets, checkServed, checkHealth, summarize, redact } from "./e2e/target.ts";
 
 const targets = resolveTargets();
 const TARGET = targets.api;
@@ -40,7 +40,7 @@ async function newUser(tag) {
     const u = new URL(r.url());
     if (!u.pathname.startsWith("/api/")) return;
     let b = "";
-    try { b = (await r.text()).replace(/\s+/g, " ").slice(0, 220); } catch {}
+    try { b = redact(await r.text()).replace(/\s+/g, " ").slice(0, 220); } catch {}
     log.push({ who: tag, m: r.request().method(), p: u.pathname, s: r.status(), b });
   });
   const email = `demo-${tag}`;

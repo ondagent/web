@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ALLOWED_HOSTS } from "./guard.ts";
-import { STAGING_ORIGIN, checkHealth, checkServed, classify, resolveTargets, summarize } from "./target.ts";
+import { STAGING_ORIGIN, checkHealth, checkServed, classify, redact, resolveTargets, summarize } from "./target.ts";
 
 const STAGING = `https://${ALLOWED_HOSTS[0]}`;
 const PROD = "https://onda.wonderfulsky-b50ff12c.eastus.azurecontainerapps.io";
@@ -77,6 +77,16 @@ test("los balances sin cadena son informativos y el resto de los 5xx no", () => 
   assert.equal(classify({ path: "/api/v1/wallets/wal_1/balances", status: 503, body: "SIMULATED_NO_CHAIN" }), "informational");
   assert.equal(classify({ path: "/api/v1/connected-wallet/balances", status: 503, body: '{"code":"RPC_UNAVAILABLE"}' }), "fail");
   assert.equal(classify({ path: "/api/v1/swap/quote", status: 500, body: "" }), "fail");
+});
+
+test("los tokens no llegan a la evidencia", () => {
+  const body = JSON.stringify({ email: "demo@onda.test", csrfToken: "cs_abc123", token: "tok_live", ok: true });
+  const clean = redact(body);
+  assert.ok(!clean.includes("cs_abc123"));
+  assert.ok(!clean.includes("tok_live"));
+  assert.ok(clean.includes("«redactado»"));
+  assert.ok(clean.includes("demo@onda.test"));
+  assert.equal(redact('{"a":1}'), '{"a":1}');
 });
 
 test("el resumen separa informativos de fallas", () => {

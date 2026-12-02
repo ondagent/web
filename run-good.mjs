@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { Keypair, VersionedTransaction } from "@solana/web3.js";
 import { createPrivateKey, sign as nodeSign } from "node:crypto";
 import { guardedClient } from "./e2e/guard.ts";
-import { resolveTargets, checkServed, checkHealth, summarize } from "./e2e/target.ts";
+import { resolveTargets, checkServed, checkHealth, summarize, redact } from "./e2e/target.ts";
 
 // Un solo origen manda: ONDA_STAGING_URL apunta la API y la web al mismo host,
 // que es el que sirve el dist cuando staging corre con SERVE_WEB=true.
@@ -49,7 +49,7 @@ page.on("response", async (r) => {
   const u = new URL(r.url());
   if (!u.pathname.startsWith("/api/")) return;
   let b = "";
-  try { b = (await r.text()).replace(/\s+/g, " ").slice(0, 260); } catch {}
+  try { b = redact(await r.text()).replace(/\s+/g, " ").slice(0, 260); } catch {}
   log.push({ m: r.request().method(), p: u.pathname, s: r.status(), b });
 });
 

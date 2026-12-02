@@ -51,6 +51,15 @@ export async function checkHealth(get: (path: string) => Promise<Response>) {
   return health;
 }
 
+const SECRETS = /("(?:csrfToken|csrf|token|accessToken|refreshToken|sessionToken|idToken|authorization|secret|apiKey)"\s*:\s*)"[^"]*"/gi;
+
+// La evidencia de red se guarda sin credenciales: la sesión demo devuelve
+// csrfToken y cualquier token de sesión tiene que quedar redactado antes de
+// escribir el JSON.
+export function redact(body: string): string {
+  return body.replace(SECRETS, '$1"«redactado»"');
+}
+
 const BALANCES = /\/api\/v1\/(connected-wallet|wallets\/[^/]+)\/balances$/;
 
 // Los estados que Backend declaró esperados no cuentan como falla: los balances
