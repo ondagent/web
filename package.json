@@ -40,7 +40,7 @@
   },
   "packageManager": "pnpm@12.11.2",
   "onda": {
-    "apiVersion": "0.26.3",
-    "contract": "https://raw.githubusercontent.com/ondagent/api/8b2b9d224a8f24c90d8602ab63bad4aeb5934fd5/docs/contract/api-contract.json"
+    "apiVersion": "0.26.4",
+    "contract": "https://raw.githubusercontent.com/ondagent/api/f5cec0f16c98d950ebd52c7d4216474acf14094f/docs/contract/api-contract.json"
   }
 }
