@@ -55,7 +55,6 @@ export type SwapStrings = {
   slippage: string;
   priceImpact: string;
   highImpact: string;
-  referencePrice: string;
   referenceFixed: string;
   referenceUsed: (price: string, source: string) => string;
   cashAfter: string;

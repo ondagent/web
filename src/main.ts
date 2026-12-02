@@ -305,7 +305,6 @@ const swapPanel = mountSwapPanel($("appShell") as HTMLElement, {
   slippage: S.swapSlippage,
   priceImpact: S.swapPriceImpact,
   highImpact: S.swapHighImpact,
-  referencePrice: S.swapReferencePrice,
   referenceFixed: S.swapReferenceFixed,
   referenceUsed: S.swapReferenceUsed,
   cashAfter: S.swapCashAfter,

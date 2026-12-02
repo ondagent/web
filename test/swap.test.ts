@@ -14,7 +14,7 @@ const strings: SwapStrings = {
   limitNotice: NOTICE, limitExceeded: (u, d) => "Supera tu límite: usaste " + u + " de " + d + " USD.",
   errors: { PROVIDER_DOWN: "El swap no está disponible en este servidor ahora: el proveedor de precios no responde.", MIN_OUT_NOT_MET: "quedó por debajo del mínimo", LIMIT_EXCEEDED: "supera tu límite", CONFIRMATION_SUPERSEDED: "Hay una propuesta más nueva.", NOT_PAPER: "No es paper.", PROPOSAL_MISMATCH: "La propuesta no coincide.", expired: "Venció.", superseded: "Reemplazada.", NO_PROPOSAL: "Sin propuesta.", TX_POLICY_VIOLATION: "Política rechazó." },
   sideLabel: (s) => s, pay: "Pagás", receive: "Recibís", guaranteedMin: "Mínimo garantizado", slippage: "Slippage", priceImpact: "Impacto",
-  highImpact: "Impacto alto.", referencePrice: "Precio de referencia",
+  highImpact: "Impacto alto.",
   referenceFixed: "Precios de referencia fijos del modo simulado: no son precios de mercado.",
   referenceUsed: (price, source) => "Precio de referencia usado: " + price + " — origen: " + source + ".",
   cashAfter: "Saldo paper después", policyOk: "Política ok.", policyMissing: "No pudimos verificar los efectos.", providerDown: "El swap no está disponible en este servidor ahora: el proveedor de precios no responde.", policyViolation: "Política rechazó.",
