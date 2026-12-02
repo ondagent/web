@@ -2,7 +2,7 @@
 // handle por la UI y el flujo de dos usuarios. Preflight fail-closed primero.
 import { chromium } from "playwright";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { resolveTargets, checkServed, checkHealth, summarize, redact } from "./e2e/target.ts";
+import { resolveTargets, checkServed, checkHealth, summarize, redact, findSecrets } from "./e2e/target.ts";
 
 const targets = resolveTargets();
 const BASE = targets.web;
@@ -161,7 +161,10 @@ const table = [
   ...steps.map((s) => `| ${s.step} | ${(s.calls ?? []).join("<br>") || "—"} | ${s.ok ? "OK" : "bloqueado"} | ${s.error ?? ""} |`),
 ].join("\n");
 
-writeFileSync(`${OUT}/net-social-real.json`, JSON.stringify({ preflight, handles: { handleA, handleB }, steps, summary, log }, null, 1));
+const evidence = redact(JSON.stringify({ preflight, handles: { handleA, handleB }, steps, summary, log }, null, 1));
+const leaks = findSecrets(evidence);
+if (leaks.length) throw new Error(`[EVIDENCE] ${leaks.length} credenciales sin redactar: ${leaks[0]}`);
+writeFileSync(`${OUT}/net-social-real.json`, evidence);
 writeFileSync(`${OUT}/steps-social-real.md`, `${table}\n`);
 await browser.close();
 console.log(JSON.stringify({

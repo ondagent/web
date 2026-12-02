@@ -51,13 +51,29 @@ export async function checkHealth(get: (path: string) => Promise<Response>) {
   return health;
 }
 
-const SECRETS = /("(?:csrfToken|csrf|token|accessToken|refreshToken|sessionToken|idToken|authorization|secret|apiKey)"\s*:\s*)"[^"]*"/gi;
+const SECRET_KEYS = "csrfToken|csrf|token|accessToken|refreshToken|sessionToken|idToken|authorization|secret|apiKey|password";
+const SECRETS = new RegExp(
+  String.raw`(\\?)"(${SECRET_KEYS})(\\?)"(\s*:\s*)(\\?)"(?:[^"\\]|\\.)*?(\\?)"`,
+  "gi",
+);
+const SECRET_LEFT = new RegExp(String.raw`(?:${SECRET_KEYS})(\\?)"\s*:\s*(\\?)"(?![«])`, "i");
 
 // La evidencia de red se guarda sin credenciales: la sesión demo devuelve
 // csrfToken y cualquier token de sesión tiene que quedar redactado antes de
-// escribir el JSON.
+// escribir el JSON. Los cuerpos anidados llegan con las comillas escapadas, así
+// que el patrón cubre esa forma además de la normal.
 export function redact(body: string): string {
-  return body.replace(SECRETS, '$1"«redactado»"');
+  return body.replace(SECRETS, '$1"$2$3"$4$5"«redactado»$6"');
+}
+
+// Control sobre el archivo final: ningún cuerpo escrito puede quedar con un
+// valor donde va una credencial.
+export function findSecrets(text: string): string[] {
+  const hits: string[] = [];
+  const re = new RegExp(SECRET_LEFT.source, "gi");
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) hits.push(text.slice(Math.max(0, m.index - 20), m.index + 40));
+  return hits;
 }
 
 const BALANCES = /\/api\/v1\/(connected-wallet|wallets\/[^/]+)\/balances$/;
