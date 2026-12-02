@@ -10,7 +10,7 @@ const strings: WalletStrings = {
   loading: "Cargando wallet…", error: "No pude leer tu wallet.", expired: "Tu sesión venció.",
   bind: "Vincular wallet devnet", binding: "Vinculando…", bindUnavailable: "La vinculación todavía no está disponible en este entorno.",
   copy: "Copiar dirección", copied: "Dirección copiada",
-  noBalances: "Sin saldos todavía.", noGas: "Esta wallet no tiene SOL: sin SOL no puede pagar el gas de un envío.",
+  noBalances: "Sin saldos todavía.", balancesSimulated: "Saldo no disponible en modo simulado.", noGas: "Esta wallet no tiene SOL: sin SOL no puede pagar el gas de un envío.",
   actionFailed: "No se pudo completar.", networkLabel: (n) => (n === "devnet" ? "Devnet" : "Mainnet"),
 };
 
@@ -311,4 +311,11 @@ test("el faucet ofrece su enlace sólo si el backend manda uno https", async () 
   await noUrl.settle();
   assert.equal(noUrl.find("receiveFaucetLink").hidden, true);
   assert.equal(noUrl.find("receiveFaucetLink").hasAttribute("href"), false);
+});
+
+test("sin cadena en modo simulado los saldos se explican como aviso del modo", async () => {
+  const f = fixture(base({ load: async () => bound({ balances: null, balancesSimulated: true }) }));
+  f.panel.show();
+  await f.settle();
+  assert.match(f.find("miWalletBalances").textContent!, /Saldo no disponible en modo simulado/);
 });

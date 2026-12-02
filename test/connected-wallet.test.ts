@@ -120,6 +120,26 @@ test("unauthorized account change and provider disconnect leave no listeners, ba
   }
 });
 
+test("sin cadena el servidor contesta SIMULATED_NO_CHAIN y se muestra como aviso del modo", async () => {
+  const f = fixture();
+  const connecting = f.wallet.connect();
+  f.approve();
+  await connecting;
+  f.requests[0].reject(Object.assign(new Error("modo paper"), { code: "SIMULATED_NO_CHAIN", status: 503 }));
+  await Promise.resolve();
+  assert.equal(f.state().status, "simulatedUnavailable");
+});
+
+test("un corte de RPC sigue siendo una falla reintentable", async () => {
+  const f = fixture();
+  const connecting = f.wallet.connect();
+  f.approve();
+  await connecting;
+  f.requests[0].reject(Object.assign(new Error("sin respuesta"), { code: "RPC_UNAVAILABLE", status: 503 }));
+  await Promise.resolve();
+  assert.equal(f.state().status, "rpcFailed");
+});
+
 test("RPC error and wrong-cluster response show no amounts; retry works without reconnect", async () => {
   const f = fixture();
   const connecting = f.wallet.connect();

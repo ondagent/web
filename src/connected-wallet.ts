@@ -1,3 +1,5 @@
+import { isSimulatedReadBlocked } from "./simulated.ts";
+
 export type WalletNetwork = "mainnet" | "devnet";
 export type PublicKey = { toBase58(): string };
 type WalletEvent = "accountChanged" | "disconnect";
@@ -18,7 +20,7 @@ export interface BalanceSnapshot {
   balances: { symbol: string; amount: string }[];
 }
 type WalletStatus = "idle" | "missing" | "connecting" | "connectFailed" | "disconnected" | "disconnecting" |
-  "disconnectFailed" | "loading" | "ready" | "rpcFailed" | "sessionExpired";
+  "disconnectFailed" | "loading" | "ready" | "rpcFailed" | "simulatedUnavailable" | "sessionExpired";
 export interface WalletState {
   status: WalletStatus;
   address: string | null;
@@ -69,8 +71,9 @@ export function createConnectedWallet(
       }
       if (snapshot.address !== address || snapshot.network !== network) throw new Error("Unexpected balance response");
       update({ status: "ready", snapshot });
-    } catch {
-      if (request === active) update({ status: "rpcFailed" });
+    } catch (e) {
+      // Sin RPC no hay saldos, pero eso es el modo, no una falla del usuario.
+      if (request === active) update({ status: isSimulatedReadBlocked(e as any) ? "simulatedUnavailable" : "rpcFailed" });
     } finally {
       if (request === active) request = null;
     }
