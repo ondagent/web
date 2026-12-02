@@ -89,6 +89,18 @@ test("producción disfrazada aborta por env y por ejecución encendida", async (
   await assert.rejects(() => guardedClient(STAGING, wrongExec.fetchImpl).checkIdentity(), (e: GuardError) => e.code === "EXECUTION");
 });
 
+test("si server-info informa otro env, aborta", async () => {
+  const { fetchImpl } = recorder([() => json(health), () => json({ ...info, env: "production" })]);
+  await assert.rejects(() => guardedClient(STAGING, fetchImpl).checkIdentity(), (e: GuardError) => e.code === "ENV");
+});
+
+test("server-info sin env se acepta porque health ya identificó el ambiente", async () => {
+  const { env: _omit, ...noEnv } = info;
+  const { fetchImpl } = recorder([() => json(health), () => json(noEnv)]);
+  const identity = await guardedClient(STAGING, fetchImpl).checkIdentity();
+  assert.equal(identity.env, "staging");
+});
+
 test("server-info que no es paper aborta", async () => {
   const { fetchImpl } = recorder([() => json(health), () => json({ ...info, mode: "real" })]);
   const client = guardedClient(STAGING, fetchImpl);

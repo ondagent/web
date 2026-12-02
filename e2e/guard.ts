@@ -72,17 +72,17 @@ export function guardedClient(base: string, fetchImpl: FetchLike = fetch) {
     }
 
     const info = await readJson("/api/v1/server-info");
-    for (const key of ["env", "network", "mode", "executionEnabled"]) {
+    for (const key of ["network", "mode", "executionEnabled"]) {
       if (info[key] === undefined) throw new GuardError("UNIDENTIFIED", `/server-info no informa ${key}`);
     }
-    if (info.env !== IDENTITY.env) throw new GuardError("ENV", `/server-info dice env=${info.env}`);
+    if (info.env !== undefined && info.env !== IDENTITY.env) throw new GuardError("ENV", `/server-info dice env=${info.env}`);
     if (info.network !== IDENTITY.network) throw new GuardError("NETWORK", `/server-info dice network=${info.network}`);
     if (info.mode !== IDENTITY.mode) throw new GuardError("MODE", `/server-info dice mode=${info.mode}`);
     if (info.executionEnabled !== IDENTITY.executionEnabled) {
       throw new GuardError("EXECUTION", `/server-info dice executionEnabled=${info.executionEnabled}`);
     }
 
-    identity = { env: info.env, network: info.network, executionEnabled: info.executionEnabled, mode: info.mode };
+    identity = { env: info.env ?? health.env, network: info.network, executionEnabled: info.executionEnabled, mode: info.mode };
     return identity;
   }
 
