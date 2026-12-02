@@ -40,6 +40,12 @@ test("staging se acepta y la identidad se lee una sola vez", async () => {
   assert.equal(client.identity?.mode, "paper");
 });
 
+test("un host no listado aborta aunque responda identidad válida", async () => {
+  const { calls, fetchImpl } = recorder([() => json(health), () => json(info)]);
+  assert.equal(code(() => guardedClient(PROD, fetchImpl)), "HOST");
+  assert.equal(calls.length, 0);
+});
+
 test("producción se rechaza al construir, sin hacer ninguna llamada", async () => {
   const { calls, fetchImpl } = recorder([]);
   assert.equal(code(() => guardedClient(PROD, fetchImpl)), "HOST");
