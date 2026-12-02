@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { Keypair, VersionedTransaction } from "@solana/web3.js";
 import { createPrivateKey, sign as nodeSign } from "node:crypto";
 import { guardedClient } from "./e2e/guard.ts";
-import { resolveTargets, checkServed, checkHealth, summarize, redact } from "./e2e/target.ts";
+import { resolveTargets, checkServed, checkHealth, summarize, redact, base58Encode } from "./e2e/target.ts";
 
 // Un solo origen manda: ONDA_STAGING_URL apunta la API y la web al mismo host,
 // que es el que sirve el dist cuando staging corre con SERVE_WEB=true.
@@ -57,7 +57,7 @@ const kp = Keypair.generate();
 const address = kp.publicKey.toBase58();
 const PKCS8 = "302e020100300506032b657004220420";
 const priv = createPrivateKey({ key: Buffer.concat([Buffer.from(PKCS8, "hex"), Buffer.from(kp.secretKey.slice(0, 32))]), format: "der", type: "pkcs8" });
-await page.exposeFunction("__signChallenge", (m) => nodeSign(null, Buffer.from(m, "utf8"), priv).toString("base64"));
+await page.exposeFunction("__signChallenge", (m) => base58Encode(nodeSign(null, Buffer.from(m, "utf8"), priv)));
 await page.exposeFunction("__signTx", (b64) => {
   const tx = VersionedTransaction.deserialize(Buffer.from(b64, "base64"));
   tx.sign([kp]);
@@ -176,26 +176,65 @@ await step("6-swap-paper", async () => {
   await page.waitForSelector("#swapPreview:not([hidden])", { timeout: 25000 }).catch(() => {});
   await page.waitForTimeout(1500);
   await shot("b06-swap-preview");
+
+  // El quote no publica policy/planCheck: el veredicto vive en la confirmación.
+  const detail = await page.evaluate(async () => {
+    const ids = performance.getEntriesByType("resource").map((e) => e.name)
+      .filter((n) => /\/api\/v1\/confirmations\/[0-9a-f-]{8,}$/.test(n));
+    const url = ids.pop();
+    if (!url) return null;
+    const r = await fetch(url, { headers: { accept: "application/json" } });
+    const j = await r.json().catch(() => null);
+    return { path: new URL(url).pathname, status: r.status, payload: j };
+  }).catch(() => null);
+
+  const before = await page.evaluate(async () => {
+    const r = await fetch("/api/v1/portfolio", { headers: { accept: "application/json" } });
+    const j = await r.json().catch(() => null);
+    return typeof j?.paperUsdc === "number" ? j.paperUsdc : null;
+  }).catch(() => null);
+
   const previewShown = await page.isVisible("#swapPreview");
   const rows = await text("#swapRows");
   const refPrice = await text("#swapRefPrice");
+  const policyText = await text("#swapPolicy");
   const btn = await page.$("#swapConfirm:not([disabled])");
   if (btn) {
     await btn.click();
     await page.waitForTimeout(9000);
     await shot("b07-swap-confirmado");
   }
-  const confirm = log.filter((c) => /\/confirmations\/[^/]+\/confirm$/.test(c.p)).pop() ?? null;
+  const after = await page.evaluate(async () => {
+    const r = await fetch("/api/v1/portfolio", { headers: { accept: "application/json" } });
+    const j = await r.json().catch(() => null);
+    return {
+      paperUsdc: typeof j?.paperUsdc === "number" ? j.paperUsdc : null,
+      positions: Array.isArray(j?.positions) ? j.positions.map((x) => x.symbol ?? x.mint) : null,
+      priceSource: j?.priceSource ?? null,
+    };
+  }).catch(() => null);
+
+  const payload = detail?.payload ?? null;
   return {
     previewShown,
     confirmEnabled: !!btn,
     rows,
     refPrice,
+    policyText,
     mode: await text("#swapMode"),
     limitNotice: await text("#swapLimitNotice"),
     msg: await text("#swapMsg"),
     done: await text("#swapDoneText"),
-    confirmCall: confirm ? `${confirm.s} ${confirm.b}`.slice(0, 260) : null,
+    detailStatus: detail?.status ?? null,
+    detailState: payload?.status ?? null,
+    detailMode: payload?.mode ?? null,
+    simulated: payload?.simulated ?? null,
+    policyVerdict: payload?.policy?.verdict ?? null,
+    policyReasons: payload?.policy?.reasons ?? null,
+    hasPlanCheck: payload?.planCheck != null,
+    planCheckReason: payload?.planCheck?.reason ?? null,
+    paperUsdcBefore: before,
+    portfolioAfter: after,
   };
 });
 
@@ -209,7 +248,7 @@ await step("7-estados-esperados", async () => {
       return { status: r.status, body: b };
     }, path);
   const portfolio = await probe("/api/v1/portfolio");
-  const balances = await probe("/api/v1/connected-wallet/balances");
+  const balances = await probe(`/api/v1/connected-wallet/balances?address=${address}&network=devnet`);
   const codeOf = (b) => b?.code ?? b?.error?.code ?? b?.error ?? null;
   return {
     portfolio: {
@@ -221,6 +260,7 @@ await step("7-estados-esperados", async () => {
     balances: {
       status: balances.status,
       code: codeOf(balances.body),
+      message: balances.body?.error?.message ?? null,
       asDeclared: balances.status === 503 && codeOf(balances.body) === "SIMULATED_NO_CHAIN",
     },
   };
