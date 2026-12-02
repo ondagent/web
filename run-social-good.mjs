@@ -64,19 +64,21 @@ const handleB = `sob${Date.now().toString().slice(-6)}`;
 
 await step("1-handles", async () => {
   const saved = {};
-  for (const u of [a, b]) {
-    const want = u === a ? `ana${Date.now().toString().slice(-6)}` : handleB;
+  for (const [u, tag] of [[a, "a"], [b, "b"]]) {
     await u.page.click("#accountBtn");
     await u.page.waitForSelector("#accountPanel:not(.hidden)", { timeout: 15000 });
     await u.page.waitForTimeout(1200);
-    await u.page.fill("#accountHandle", want);
-    const done = u.page.waitForResponse((r) => r.url().includes("/api/v1/me") && r.request().method() === "PATCH", { timeout: 15000 });
-    await u.page.click("#accountHandleSave");
-    const res = await done;
-    saved[u === a ? "a" : "b"] = { want, status: res.status(), body: (await res.text()).slice(0, 120) };
-    await u.page.waitForTimeout(800);
+    const editable = await u.page.isVisible("#accountHandle");
+    saved[tag] = { handleRowVisible: editable, panel: await text(u.page, "#accountState") };
+    if (editable) {
+      await u.page.fill("#accountHandle", tag === "a" ? `ana${Date.now().toString().slice(-6)}` : handleB);
+      const done = u.page.waitForResponse((r) => r.url().includes("/api/v1/me") && r.request().method() === "PATCH", { timeout: 15000 });
+      await u.page.click("#accountHandleSave");
+      const res = await done;
+      saved[tag].patch = `${res.status()} ${(await res.text()).slice(0, 120)}`;
+    }
     await u.page.click("#accountClose").catch(() => {});
-    await u.page.waitForTimeout(400);
+    await u.page.waitForTimeout(600);
   }
   return saved;
 });
@@ -85,11 +87,12 @@ await step("2-visibilidad", async () => {
   const out = {};
   for (const [u, tag] of [[a, "a"], [b, "b"]]) {
     await u.page.click("#socialBtn");
+    await u.page.waitForSelector("#socialPanel:not(.hidden)", { timeout: 15000 });
     await u.page.waitForTimeout(1500);
     out[tag + "Inicial"] = await u.page.evaluate(() => document.getElementById("socialVisibility").value);
     await u.page.selectOption("#socialVisibility", "public");
     await u.page.click("#socialVisForm button[type=submit]");
-    await u.page.waitForTimeout(2000);
+    await u.page.waitForTimeout(2500);
     out[tag + "Msg"] = await text(u.page, "#socialMsg");
     out[tag + "Final"] = await u.page.evaluate(() => document.getElementById("socialVisibility").value);
     if (u === a) await shot(a.page, "s01-visibilidad");
@@ -99,16 +102,27 @@ await step("2-visibilidad", async () => {
 
 await step("3-perfil-publico", async () => {
   await a.page.click("#socialTabPeople");
-  await a.page.fill("#socialHandle", handleB);
-  await a.page.click("#socialLookupForm button[type=submit]");
-  await a.page.waitForTimeout(2500);
+  await a.page.waitForTimeout(800);
+  const canLookup = await a.page.isVisible("#socialHandle");
+  if (canLookup) {
+    await a.page.fill("#socialHandle", handleB);
+    await a.page.click("#socialLookupForm button[type=submit]");
+    await a.page.waitForTimeout(2500);
+  }
   await shot(a.page, "s02-perfil");
-  return { line: await text(a.page, "#socialProfileLine"), msg: await text(a.page, "#socialMsg") };
+  return {
+    lookupEnabled: canLookup,
+    line: await text(a.page, "#socialProfileLine"),
+    msg: await text(a.page, "#socialMsg"),
+  };
 });
 
 await step("4-solicitud-y-bandeja", async () => {
-  await a.page.click("#socialFriend");
-  await a.page.waitForTimeout(2500);
+  const canAsk = await a.page.isVisible("#socialFriend");
+  if (canAsk) {
+    await a.page.click("#socialFriend");
+    await a.page.waitForTimeout(2500);
+  }
   const sentMsg = await text(a.page, "#socialMsg");
   await b.page.click("#socialTabPeople");
   await b.page.waitForTimeout(3000);
@@ -118,14 +132,24 @@ await step("4-solicitud-y-bandeja", async () => {
   if (accept) await accept.click();
   await b.page.waitForTimeout(2500);
   await shot(b.page, "s04-aceptada");
-  return { sentMsg, rows, msg: await text(b.page, "#socialMsg"), remaining: await b.page.evaluate(() => document.querySelectorAll("#socialRequests li").length) };
+  return {
+    friendButtonVisible: canAsk,
+    sentMsg,
+    rows,
+    msg: await text(b.page, "#socialMsg"),
+    remaining: await b.page.evaluate(() => document.querySelectorAll("#socialRequests li").length),
+  };
 });
 
 await step("5-propuestas-copy", async () => {
   await b.page.click("#socialTabCopy");
   await b.page.waitForTimeout(2500);
   await shot(b.page, "s05-copy");
-  return { msg: await text(b.page, "#socialMsg"), items: await b.page.evaluate(() => document.querySelectorAll("#socialProposals li").length), empty: await b.page.evaluate(() => !document.getElementById("socialProposalsEmpty").hidden) };
+  return {
+    msg: await text(b.page, "#socialMsg"),
+    items: await b.page.evaluate(() => document.querySelectorAll("#socialProposals li").length),
+    empty: await b.page.evaluate(() => !document.getElementById("socialProposalsEmpty").hidden),
+  };
 });
 
 const summary = summarize(log);

@@ -89,49 +89,82 @@ await step("1-cuenta", async () => {
   return { reg, email, aval: await text("#availValue") };
 });
 await step("2-fondear-paper", async () => {
-  await page.click("#mkWallet");
-  await page.waitForTimeout(3500);
-  await page.fill("#depAmt", "10");
-  await page.click("#dep");
-  await page.waitForTimeout(3000);
+  const canCreate = await page.isVisible("#mkWallet");
+  if (canCreate) {
+    await page.click("#mkWallet");
+    await page.waitForTimeout(3500);
+  }
+  const canDeposit = await page.isVisible("#depAmt");
+  if (canDeposit) {
+    await page.fill("#depAmt", "10");
+    await page.click("#dep");
+    await page.waitForTimeout(3000);
+  }
   await shot("b02-fondos");
-  return { aval: await text("#availValue") };
+  return { walletCreated: canCreate, deposited: canDeposit, aval: await text("#availValue") };
 });
 await step("3-vincular-wallet", async () => {
   await page.click("#walletBtn");
   await page.waitForSelector("#walletPanel:not(.hidden)", { timeout: 15000 });
   await page.waitForTimeout(1500);
-  await page.click("#walletBind");
-  await page.waitForTimeout(4000);
+  const canBind = await page.isVisible("#walletBind");
+  if (canBind) {
+    await page.click("#walletBind");
+    await page.waitForTimeout(4000);
+  }
   await shot("b03-wallet-vinculada");
-  return { address: await text("#walletAddress"), msg: await text("#walletMsg"), status: await text("#walletStatus") };
+  const challenge = log.filter((c) => c.p.endsWith("/wallets/connected/challenge")).pop() ?? null;
+  return {
+    bindVisible: canBind,
+    address: await text("#walletAddress"),
+    msg: await text("#walletMsg"),
+    status: await text("#walletStatus"),
+    challenge: challenge ? `${challenge.s} ${challenge.b}`.slice(0, 260) : null,
+  };
 });
 await step("4-recibir", async () => {
-  await page.click("#walletTabReceive");
-  await page.waitForTimeout(2500);
+  const canReceive = await page.isVisible("#walletTabReceive");
+  if (canReceive) {
+    await page.click("#walletTabReceive");
+    await page.waitForTimeout(2500);
+  }
   await shot("b04-recibir");
+  const receive = log.filter((c) => c.p.endsWith("/receive")).pop() ?? null;
   return {
+    tabClicked: canReceive,
     address: await text("#receiveAddress"),
     qr: await page.evaluate(() => document.getElementById("receiveQr")?.innerHTML.length || 0),
     faucet: await page.evaluate(() => document.getElementById("receiveFaucetLink")?.href || ""),
     guide: await text("#receiveGuide"),
+    receiveCall: receive ? `${receive.s} ${receive.b}`.slice(0, 200) : null,
   };
 });
 await step("5-enviar", async () => {
-  await page.click("#walletClose");
+  if (await page.isVisible("#walletClose")) await page.click("#walletClose");
   await page.waitForTimeout(500);
   await page.click("#sendBtn");
   await page.waitForSelector("#sendPanel:not(.hidden)", { timeout: 15000 });
   await page.waitForTimeout(2000);
-  await page.fill("#sendTo", address);
-  await page.fill("#sendAmount", "1");
+  const canFill = await page.isVisible("#sendAmount");
+  if (canFill) {
+    await page.fill("#sendTo", address);
+    await page.fill("#sendAmount", "1");
+  }
   const rev = await page.$("#sendReview:not([disabled])");
   if (rev) { await rev.click(); await page.waitForTimeout(4000); }
   await shot("b05-enviar");
-  return { reviewEnabled: !!rev, state: await text("#sendState"), msg: await text("#sendMsg"), warn: await text("#sendWarn"), rows: await text("#sendRows") };
+  return {
+    formEnabled: canFill,
+    reviewEnabled: !!rev,
+    state: await text("#sendState"),
+    msg: await text("#sendMsg"),
+    warn: await text("#sendWarn"),
+    rows: await text("#sendRows"),
+    preview: await text("#sendPreview"),
+  };
 });
 await step("6-swap-paper", async () => {
-  await page.click("#sendClose").catch(() => {});
+  if (await page.isVisible("#sendClose")) await page.click("#sendClose");
   await page.waitForTimeout(700);
   await page.click("#swapBtn");
   await page.waitForSelector("#swapPanel:not(.hidden)", { timeout: 15000 });
@@ -139,27 +172,30 @@ await step("6-swap-paper", async () => {
   await page.selectOption("#swapSide", "buy").catch(() => {});
   await page.selectOption("#swapAsset", "SPYx").catch(() => {});
   await page.fill("#swapAmount", "5");
-  const previewWait = page.waitForResponse(
-    (r) => /\/api\/v1\/swap\//.test(r.url()) && r.request().method() === "POST",
-    { timeout: 20000 },
-  );
   await page.click("#swapForm button[type=submit]");
-  const previewRes = await previewWait;
-  const payload = await previewRes.json().catch(() => null);
-  await page.waitForTimeout(2500);
+  await page.waitForSelector("#swapPreview:not([hidden])", { timeout: 25000 }).catch(() => {});
+  await page.waitForTimeout(1500);
   await shot("b06-swap-preview");
-  const review = await text("#swapReview");
+  const previewShown = await page.isVisible("#swapPreview");
+  const rows = await text("#swapRows");
+  const refPrice = await text("#swapRefPrice");
   const btn = await page.$("#swapConfirm:not([disabled])");
-  if (btn) { await btn.click(); await page.waitForTimeout(9000); await shot("b07-swap-confirmado"); }
+  if (btn) {
+    await btn.click();
+    await page.waitForTimeout(9000);
+    await shot("b07-swap-confirmado");
+  }
+  const confirm = log.filter((c) => /\/confirmations\/[^/]+\/confirm$/.test(c.p)).pop() ?? null;
   return {
-    previewStatus: previewRes.status(),
-    simulated: payload?.simulated ?? null,
-    referencePrice: payload?.referencePrice ?? null,
-    quoteMode: payload?.mode ?? null,
-    review,
+    previewShown,
+    confirmEnabled: !!btn,
+    rows,
+    refPrice,
+    mode: await text("#swapMode"),
+    limitNotice: await text("#swapLimitNotice"),
     msg: await text("#swapMsg"),
     done: await text("#swapDoneText"),
-    mode: await text("#swapMode"),
+    confirmCall: confirm ? `${confirm.s} ${confirm.b}`.slice(0, 260) : null,
   };
 });
 
