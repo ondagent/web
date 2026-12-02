@@ -8,7 +8,8 @@ import { mountChatWorkspace } from "./chat-workspace";
 import { mountPlanPage, mountPlanUnavailable, planCheckText, planErrorText, planTriggerLabel } from "./paper-plan";
 import { mountAccountPanel } from "./account-panel";
 import { mountWalletPanel as mountMiWallet } from "./mi-wallet";
-import { mountSendPanel } from "./enviar";
+import { fromAtomic, mountSendPanel } from "./enviar";
+import { mountSwapPanel } from "./swap";
 import { SigningError, loadWeb3Codec, signAndSubmit } from "./signed-execution";
 const D = IS_EN ? DEN : DES;
 const API = import.meta.env.VITE_API_URL ?? "";
@@ -257,6 +258,115 @@ const sendPanel = mountSendPanel($("appShell") as HTMLElement, {
   },
   cancel: async (id) => { await api("POST", `/api/v1/confirmations/${id}/reject`); },
 });
+// Swap (paper): el backend no tiene una ruta que cree un swap directo, así que la
+// propuesta se pide con un mensaje fijo al agente y se decide por el gate. Sólo se
+// confirma una propuesta paper; una real se rechaza y nunca se firma desde acá.
+const swapPanel = mountSwapPanel($("appShell") as HTMLElement, {
+  loading: S.loading,
+  loadError: S.walletLoadError,
+  expired: S.accountExpired,
+  empty: S.swapEmpty,
+  actionFailed: S.walletActionFailed,
+  invalidAmount: S.swapInvalidAmount,
+  outOfRange: S.swapOutOfRange,
+  paperBadge: S.swapPaperBadge,
+  limitNotice: S.accountLimitNotice,
+  limitExceeded: S.sendLimitExceeded,
+  errors: {
+    MIN_OUT_NOT_MET: S.swapErrMinOut,
+    LIMIT_EXCEEDED: S.swapErrLimit,
+    CONFIRMATION_SUPERSEDED: S.swapErrSuperseded,
+    QUOTE_EXPIRED: S.swapErrExpired,
+    confirmation_expired: S.swapErrExpired,
+    TX_POLICY_VIOLATION: S.swapErrPolicy,
+    POLICY_UNAVAILABLE: S.swapErrPolicyUnavailable,
+    PRICE_UNAVAILABLE: S.swapErrPrice,
+    ASSET_NOT_IN_REGISTRY: S.swapErrAsset,
+    NO_PROPOSAL: S.swapErrNoProposal,
+    INSUFFICIENT_SOL_FOR_GAS: S.swapErrNoGas,
+    NOT_PAPER: S.swapNotPaper,
+  },
+  sideLabel: (side) => (side === "buy" ? S.swapSideBuy : S.swapSideSell),
+  pay: S.swapPay,
+  receive: S.swapReceive,
+  guaranteedMin: S.swapGuaranteedMin,
+  slippage: S.swapSlippage,
+  priceImpact: S.swapPriceImpact,
+  highImpact: S.swapHighImpact,
+  cashAfter: S.swapCashAfter,
+  policyOk: S.swapPolicyOk,
+  policyViolation: S.swapPolicyViolation,
+  expiresIn: S.swapExpiresIn,
+  previewExpired: S.swapPreviewExpired,
+  notPaper: S.swapNotPaper,
+  signing: S.swapSigning,
+  executed: S.swapExecuted,
+  processing: S.swapProcessing,
+  failed: S.swapFailed,
+  usd: (value) => fmtUsd(value),
+}, {
+  load: async () => {
+    const catalog = await api("GET", "/api/v1/catalog").catch((e: any) => { if (e?.status === 404) return null; throw e; });
+    const traded = catalog ? (catalog.items ?? []).filter((i: any) => i.tradable && i.symbol !== "USDC").map((i: any) => i.symbol) : Object.keys(NAMES);
+    const pairs: any[] = catalog?.pairs ?? [];
+    const range = pairs.length ? { minUsd: Math.min(...pairs.map((p) => p.minUsd)), maxUsd: Math.max(...pairs.map((p) => p.maxUsd)) } : null;
+    return {
+      assets: traded.map((symbol: string) => ({ symbol, name: NAMES[symbol] || symbol })),
+      cashUsd: typeof portfolio?.paperUsdc === "number" ? portfolio.paperUsdc : null,
+      range,
+    };
+  },
+  prepare: async (input) => {
+    const message = S.swapCompose(input.side, input.symbol, String(input.amountUsd));
+    const body = paperPlanVersion === 1
+      ? { message, requestId: Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("") }
+      : { message };
+    const r = await api("POST", "/api/v1/chat/message", body);
+    const c = r.confirmation;
+    if (!c?.id) throw Object.assign(new Error("no proposal"), { code: "NO_PROPOSAL" });
+    const detail = await api("GET", `/api/v1/confirmations/${c.id}`).catch(() => null);
+    const policy = detail?.policy;
+    const cash = c.planCheck?.cashAfterUsdc != null ? Number(c.planCheck.cashAfterUsdc)
+      : typeof portfolio?.paperUsdc === "number" && c.side !== "sell" ? Math.max(0, portfolio.paperUsdc - Number(c.amountUsd)) : null;
+    return {
+      id: c.id,
+      side: c.side === "sell" ? "sell" : "buy",
+      symbol: c.symbol,
+      amountUsd: Number(c.amountUsd),
+      quotedOut: String(c.quotedOut ?? ""),
+      quoteIn: c.quoteIn != null ? String(c.quoteIn) : null,
+      minOut: String(c.minOut ?? ""),
+      slippageBps: Number(c.slippageBps),
+      priceImpactPct: Number(c.priceImpactPct),
+      mode: c.mode || "paper",
+      expiresAt: c.expiresAt ?? null,
+      cashAfterUsd: cash,
+      policy: policy ? {
+        verdict: policy.verdict,
+        reasons: policy.reasons ?? [],
+        deltas: (policy.balanceDeltas ?? [])
+          .filter((d: any) => /^-?\d+$/.test(String(d.deltaAtomic)) && (d.mint === "USDC" || d.mint === "SOL"))
+          .map((d: any) => ({ symbol: d.mint, amount: `${BigInt(d.deltaAtomic) > 0n ? "+" : ""}${fromAtomic(BigInt(d.deltaAtomic), d.mint === "USDC" ? 6 : 9)} ${d.mint}` })),
+      } : null,
+    };
+  },
+  present: async (id) => api("POST", `/api/v1/confirmations/${id}/present`),
+  confirm: async (id) => {
+    const r = await api("POST", `/api/v1/confirmations/${id}/confirm`);
+    if (r.status === "awaiting_signature") {
+      await api("POST", `/api/v1/confirmations/${id}/reject`).catch(() => {});
+      throw Object.assign(new Error("not paper"), { code: "NOT_PAPER" });
+    }
+    let last = r;
+    for (let i = 0; i < 8 && (last.status === "confirmed" || last.status === "executing"); i++) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      last = await api("GET", `/api/v1/confirmations/${id}`);
+    }
+    return { status: last.status, errorCode: last.errorCode ?? last.error_code ?? last.error?.code, message: last.message };
+  },
+  cancel: async (id) => { await api("POST", `/api/v1/confirmations/${id}/reject`); },
+});
+
 const NAMES: Record<string, string> = { SPYx: "S&P 500", AAPLx: "Apple", NVDAx: "Nvidia" };
 const UNDERLYING: Record<string, string> = { SPYx: "SPY", AAPLx: "AAPL", NVDAx: "NVDA" };
 const MARK: Record<string, [string, string]> = { SPYx: ["S", "spy"], AAPLx: ["A", "aapl"], NVDAx: ["N", "nvda"], USDC: ["$", "usdc"] };
@@ -1077,6 +1187,7 @@ function showApp(email: string, demo: { expiresAt: string } | null = null, planV
   account.showTrigger();
   miWallet.showTrigger();
   sendPanel.showTrigger();
+  swapPanel.showTrigger();
   $("authPanel").classList.add("hidden");
   connectedWallet.show();
   privyWallet.show();
