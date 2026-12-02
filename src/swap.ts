@@ -57,6 +57,7 @@ export type SwapStrings = {
   cashAfter: string;
   policyOk: string;
   policyMissing: string;
+  providerDown: string;
   policyViolation: string;
   expiresIn: (remaining: string) => string;
   previewExpired: string;
@@ -225,7 +226,7 @@ export function mountSwapPanel(root: HTMLElement, strings: SwapStrings, gateway:
       if (!open || mine !== seq) return;
       const expired = e?.code === "UNAUTHORIZED";
       state.textContent = "";
-      msg.textContent = expired ? strings.expired : strings.loadError;
+      msg.textContent = expired ? strings.expired : e?.code === "JUPITER_UNAVAILABLE" ? strings.providerDown : strings.loadError;
       retry.classList.toggle("hidden", expired);
       (expired ? closeBtn : retry).focus({ preventScroll: true });
     } finally {
@@ -337,7 +338,7 @@ export function mountSwapPanel(root: HTMLElement, strings: SwapStrings, gateway:
       stopTimer();
       current = null;
       deadline = 0;
-      const reasonKey = result.errorCode ?? result.status;
+      const reasonKey = result.errorCode === "SIMULATION_FAILED" ? "PROVIDER_DOWN" : (result.errorCode ?? result.status);
       doneText.textContent = result.status === "executed" ? strings.executed
         : result.status === "confirmed" || result.status === "executing" ? strings.processing
         : strings.failed(strings.errors[reasonKey] ?? strings.actionFailed);

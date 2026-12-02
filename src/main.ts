@@ -273,6 +273,7 @@ const swapPanel = mountSwapPanel($("appShell") as HTMLElement, {
   limitNotice: S.accountLimitNotice,
   limitExceeded: S.sendLimitExceeded,
   errors: {
+    PROVIDER_DOWN: S.swapProviderDown,
     MIN_OUT_NOT_MET: S.swapErrMinOut,
     LIMIT_EXCEEDED: S.swapErrLimit,
     CONFIRMATION_SUPERSEDED: S.swapErrSuperseded,
@@ -299,6 +300,7 @@ const swapPanel = mountSwapPanel($("appShell") as HTMLElement, {
   cashAfter: S.swapCashAfter,
   policyOk: S.swapPolicyOk,
   policyMissing: S.swapPolicyMissing,
+  providerDown: S.swapProviderDown,
   policyViolation: S.swapPolicyViolation,
   expiresIn: S.swapExpiresIn,
   previewExpired: S.swapPreviewExpired,
