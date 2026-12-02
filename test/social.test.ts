@@ -16,6 +16,11 @@ const strings: SocialStrings = {
   profileLine: (n, h, v) => n + " (@" + h + ") " + v, portfolioHidden: "Montos ocultos.", portfolioTotal: (u) => "Total US$ " + u,
   portfolioPct: (p) => "Resultado " + p + "%", noPositions: "Sin posiciones.", friendSent: "Solicitud enviada.", followed: "Seguís.",
   unfollowed: "Dejaste de seguir.", copyStarted: "Copy activo.", copyStopped: "Copy detenido.", invalidHandle: "Handle inválido.", invalidCap: "Tope inválido.",
+  requestLine: (n, h) => n + " (@" + h + ")",
+  requestsEmpty: "No tenés solicitudes pendientes.",
+  accept: "Aceptar",
+  decline: "Rechazar",
+  requestAccepted: "Solicitud aceptada.",
   proposalLine: (l, s, sym, u) => "@" + l + " " + s + " " + sym + " US$ " + u, proposalExpires: (t) => "Vence en " + t, proposalExpired: "Venció.",
   proposalsEmpty: "Sin propuestas.", proposalDone: "Ejecutada en paper.", proposalRejected: "Rechazada.", proposalNotPaper: "No es paper.",
   proposalFailed: "No se ejecutó.", confirm: "Confirmar", reject: "Rechazar",
@@ -35,6 +40,9 @@ const base = (over: Partial<SocialGateway> = {}): SocialGateway => ({
   follow: async () => {},
   copy: async () => {},
   proposals: async () => [proposal()],
+  visibility: async () => ({ portfolio: "friends", hideAmounts: true }),
+  requests: async () => [],
+  decideRequest: async () => {},
   decide: async () => ({ status: "executed" }),
   ...over,
 });
@@ -358,4 +366,45 @@ test("una ruta ausente se avisa como no disponible y no como perfil inexistente"
   f.find("socialTabCopy").click();
   await f.settle();
   assert.equal(f.find("socialMsg").textContent, "No disponible.");
+});
+
+test("la visibilidad actual se lee del servidor al abrir el panel", async () => {
+  const f = fixture(base({ visibility: async () => ({ portfolio: "public", hideAmounts: false } as any) }));
+  f.panel.show();
+  await f.settle();
+  assert.equal(f.find<HTMLSelectElement>("socialVisibility").value, "public");
+  assert.equal(f.find<HTMLInputElement>("socialHideAmounts").checked, false);
+});
+
+test("sin ruta de visibilidad quedan los valores privados por defecto", async () => {
+  const f = fixture(base({ visibility: async () => { throw Object.assign(new Error("x"), { status: 404, code: "NOT_FOUND" }); } }));
+  f.panel.show();
+  await f.settle();
+  assert.equal(f.find<HTMLSelectElement>("socialVisibility").value, "private");
+  assert.equal(f.find<HTMLInputElement>("socialHideAmounts").checked, true);
+});
+
+test("las solicitudes recibidas se aceptan y se rechazan de a una", async () => {
+  const seen: string[] = [];
+  const f = fixture(base({
+    requests: async () => [{ id: "fr_1", handle: "mati", displayName: "Mati" }, { id: "fr_2", handle: "lu", displayName: "Lu" }],
+    decideRequest: async (id, action) => { seen.push(id + ":" + action); },
+  }));
+  f.panel.show();
+  f.find("socialTabPeople").click();
+  await f.settle();
+  const rows = f.find("socialRequests").querySelectorAll("li");
+  assert.equal(rows.length, 2);
+  (rows[0].querySelector("button[data-action=accept]") as HTMLButtonElement).click();
+  await f.settle();
+  assert.deepEqual(seen, ["fr_1:accept"]);
+  assert.equal(f.find("socialRequests").querySelectorAll("li").length, 1);
+  (f.find("socialRequests").querySelector("button[data-action=decline]") as HTMLButtonElement).click();
+  await f.settle();
+  assert.deepEqual(seen, ["fr_1:accept", "fr_2:decline"]);
+});
+
+test("una propuesta en estado pending también se puede confirmar", async () => {
+  const f = await openCopy(base({ proposals: async () => [proposal({ state: "pending" })] }));
+  assert.equal(confirmBtn(f).disabled, false);
 });

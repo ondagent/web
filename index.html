@@ -331,6 +331,9 @@
       </div>
 
       <div id="socialViewPeople" role="tabpanel" aria-labelledby="socialTabPeople" hidden>
+        <p class="rail-note" data-i18n="socialRequestsTitle">Solicitudes recibidas</p>
+        <p id="socialRequestsEmpty" class="rail-note" hidden data-i18n="socialRequestsEmpty">No tenés solicitudes pendientes.</p>
+        <ul id="socialRequests" class="social-list"></ul>
         <form id="socialLookupForm">
           <label class="field"><span data-i18n="socialHandleLabel">Handle</span><input id="socialHandle" type="text" autocomplete="off" spellcheck="false" required></label>
           <div class="account-actions"><button type="submit" class="btn-ghost" data-i18n="socialLookup">Buscar</button></div>

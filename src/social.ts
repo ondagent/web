@@ -30,6 +30,8 @@ export type Proposal = {
   expiresAt: string;
   state: string;
 };
+export type FriendRequest = { id: string; handle: string; displayName: string };
+export type MyVisibility = { portfolio: string; hideAmounts: boolean };
 export type DecideResult = { status: string };
 
 export type SocialGateway = {
@@ -40,6 +42,9 @@ export type SocialGateway = {
   follow: (handle: string, on: boolean) => Promise<void>;
   copy: (handle: string, capUsd: number | null) => Promise<void>;
   proposals: () => Promise<Proposal[]>;
+  visibility: () => Promise<MyVisibility>;
+  requests: () => Promise<FriendRequest[]>;
+  decideRequest: (id: string, action: "accept" | "decline") => Promise<void>;
   decide: (proposal: Proposal, action: "confirm" | "reject") => Promise<DecideResult>;
 };
 
@@ -68,6 +73,11 @@ export type SocialStrings = {
   copyStopped: string;
   invalidHandle: string;
   invalidCap: string;
+  requestLine: (name: string, handle: string) => string;
+  requestsEmpty: string;
+  accept: string;
+  decline: string;
+  requestAccepted: string;
   proposalLine: (leader: string, side: string, symbol: string, usd: string) => string;
   proposalExpires: (remaining: string) => string;
   proposalExpired: string;
@@ -117,6 +127,8 @@ export function mountSocialPanel(root: HTMLElement, strings: SocialStrings, gate
   const list = find("socialProposals");
   const empty = find("socialProposalsEmpty");
   const refreshBtn = find<HTMLButtonElement>("socialRefresh");
+  const requestList = find("socialRequests");
+  const requestsEmpty = find("socialRequestsEmpty");
   const page = root.querySelector<HTMLElement>(".main");
   let open = false;
   let seq = 0;
@@ -126,6 +138,9 @@ export function mountSocialPanel(root: HTMLElement, strings: SocialStrings, gate
   let active = 0;
   let profile: Profile | null = null;
   let proposals: Proposal[] = [];
+  let requests: FriendRequest[] = [];
+  let rseq = 0;
+  let vseq = 0;
   const busy = new Set<string>();
   let timer: ReturnType<typeof setInterval> | null = null;
   let lastFocus: HTMLElement | null = null;
@@ -150,6 +165,7 @@ export function mountSocialPanel(root: HTMLElement, strings: SocialStrings, gate
       tab.tabIndex = i === index ? 0 : -1;
       views[i].hidden = i !== index;
     });
+    if (index === 1 && open) void loadRequests();
     if (index === 2 && open) void loadProposals();
   }
 
@@ -163,7 +179,7 @@ export function mountSocialPanel(root: HTMLElement, strings: SocialStrings, gate
       row.dataset.id = p.id;
       const left = Date.parse(p.expiresAt) - now();
       const expired = !(left > 0);
-      const actionable = p.state === "pending_confirmation" && !!p.confirmationId;
+      const actionable = (p.state === "pending" || p.state === "pending_confirmation") && !!p.confirmationId;
       const text = doc.createElement("div");
       const note = Object.assign(doc.createElement("p"), { className: "rail-note", textContent: expired ? strings.proposalExpired : strings.proposalExpires(clock(left)) });
       text.append(
@@ -257,6 +273,68 @@ export function mountSocialPanel(root: HTMLElement, strings: SocialStrings, gate
     }
   }
 
+  function renderRequests() {
+    requestList.replaceChildren();
+    requestsEmpty.hidden = requests.length > 0 || !!state.textContent;
+    for (const r of requests) {
+      const row = doc.createElement("li");
+      row.className = "social-proposal";
+      row.dataset.id = r.id;
+      const line = Object.assign(doc.createElement("p"), { className: "wallet-guide-title", textContent: strings.requestLine(r.displayName, r.handle) });
+      const actions = doc.createElement("div");
+      actions.className = "account-actions";
+      const yes = Object.assign(doc.createElement("button"), { type: "button", className: "btn-ghost", textContent: strings.accept });
+      const no = Object.assign(doc.createElement("button"), { type: "button", className: "btn-ghost", textContent: strings.decline });
+      yes.disabled = busy.has(r.id);
+      no.disabled = busy.has(r.id);
+      yes.dataset.action = "accept";
+      no.dataset.action = "decline";
+      yes.addEventListener("click", () => void decideRequest(r, "accept"));
+      no.addEventListener("click", () => void decideRequest(r, "decline"));
+      actions.append(yes, no);
+      row.append(line, actions);
+      requestList.append(row);
+    }
+  }
+
+  async function decideRequest(r: FriendRequest, action: "accept" | "decline") {
+    if (busy.has(r.id)) return;
+    busy.add(r.id);
+    renderRequests();
+    try {
+      await gateway.decideRequest(r.id, action);
+      requests = requests.filter((x) => x.id !== r.id);
+      if (open) setMsg(action === "accept" ? strings.requestAccepted : "");
+    } catch (e: any) {
+      if (open) setMsg(errorText(e));
+    } finally {
+      busy.delete(r.id);
+      if (open) renderRequests();
+    }
+  }
+
+  async function loadRequests() {
+    const mine = ++rseq;
+    try {
+      const items = await gateway.requests();
+      if (!open || mine !== rseq) return;
+      requests = items;
+    } catch (e: any) {
+      if (!open || mine !== rseq) return;
+      requests = [];
+      setMsg(errorText(e));
+    }
+    renderRequests();
+  }
+
+  async function loadVisibility() {
+    const mine = ++vseq;
+    const v = await gateway.visibility().catch(() => null);
+    if (!open || mine !== vseq || !v) return;
+    visSelect.value = ["private", "friends", "public"].includes(v.portfolio) ? v.portfolio : visSelect.value;
+    hideBox.checked = v.hideAmounts !== false;
+  }
+
   const tickAll = () => {
     if (active === 2) ticks.forEach((fn) => fn());
   };
@@ -277,6 +355,7 @@ export function mountSocialPanel(root: HTMLElement, strings: SocialStrings, gate
     doc.addEventListener("keydown", onKey);
     timer = setInterval(tickAll, 1000);
     select(0);
+    void loadVisibility();
     closeBtn.focus({ preventScroll: true });
   }
 
@@ -299,6 +378,9 @@ export function mountSocialPanel(root: HTMLElement, strings: SocialStrings, gate
     folio.replaceChildren();
     list.replaceChildren();
     proposals = [];
+    requests = [];
+    rseq++;
+    requestList.replaceChildren();
     handleInput.value = "";
     state.textContent = "";
     msg.textContent = "";

@@ -295,6 +295,11 @@ const socialPanel = mountSocialPanel($("appShell") as HTMLElement, {
   copyStopped: S.socialCopyStopped,
   invalidHandle: S.socialInvalidHandle,
   invalidCap: S.socialInvalidCap,
+  requestLine: S.socialRequestLine,
+  requestsEmpty: S.socialRequestsEmpty,
+  accept: S.socialAccept,
+  decline: S.socialDecline,
+  requestAccepted: S.socialRequestAccepted,
   proposalLine: S.socialProposalLine,
   proposalExpires: S.socialProposalExpires,
   proposalExpired: S.socialProposalExpired,
@@ -343,6 +348,17 @@ const socialPanel = mountSocialPanel($("appShell") as HTMLElement, {
   copy: async (handle, capUsd) => {
     if (capUsd === null) await api("DELETE", `/api/v1/copy/${encodeURIComponent(handle)}`);
     else await api("POST", "/api/v1/copy", { leaderHandle: handle, capUsd });
+  },
+  visibility: async () => {
+    const r = await api("GET", "/api/v1/me/visibility");
+    return { portfolio: String(r.portfolio ?? "private"), hideAmounts: r.hideAmounts !== false };
+  },
+  requests: async () => {
+    const r = await api("GET", "/api/v1/friends/requests");
+    return (r.items ?? []).map((q: any) => ({ id: String(q.id), handle: String(q.handle), displayName: String(q.displayName ?? q.handle) }));
+  },
+  decideRequest: async (id, action) => {
+    await api("POST", `/api/v1/friends/requests/${encodeURIComponent(id)}/${action === "accept" ? "accept" : "decline"}`);
   },
   proposals: async () => {
     const r = await api("GET", "/api/v1/copy/proposals");
