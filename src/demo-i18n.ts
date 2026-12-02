@@ -8,8 +8,8 @@ const ES = {
   tourStep: (i: number, n: number) => `Paso ${i} de ${n}`,
   tourSteps: [
     { title: "Pedile en tu idioma", body: "Escribí lo que querés, por ejemplo «Invertí 10 USD en el S&P 500». El agente entiende español y propone; no ejecuta solo." },
-    { title: "Cotización en vivo y tarjeta", body: "El precio viene de Jupiter en vivo. La propuesta aparece como una tarjeta con monto, mínimo a recibir y vencimiento." },
-    { title: "Deslizá para firmar", body: "Nada pasa sin tu gesto: deslizás para firmar. En esta demo la firma simula la operación al precio cotizado; no mueve plata real." },
+    { title: "Cotización de referencia y tarjeta", body: "El precio lo fija el modo simulado, con precios de referencia. La propuesta aparece como una tarjeta con monto, mínimo a recibir y vencimiento." },
+    { title: "Deslizá para firmar", body: "Nada pasa sin tu gesto: deslizás para firmar. En esta demo la firma simula la operación al precio de referencia; no mueve plata real." },
     { title: "Recibo y saldo", body: "Después de firmar ves el recibo y tu saldo paper se actualiza. Cada propuesta queda en el historial, firmada, rechazada o vencida." },
     { title: "Ficha del activo y tu agente", body: "Abrí la ficha de cualquier activo, o pedila: «dame la ficha de NVDAx». Y si tenés un agente propio, conectalo desde «Conectá tu agente»." },
   ],
@@ -41,8 +41,8 @@ const EN: typeof ES = {
   tourStep: (i: number, n: number) => `Step ${i} of ${n}`,
   tourSteps: [
     { title: "Ask in your own words", body: "Type what you want, for example “Invertí 10 USD en el S&P 500”. The agent understands Spanish and proposes; it never executes on its own." },
-    { title: "Live quote and card", body: "Prices come live from Jupiter. The proposal appears as a card with amount, minimum to receive and expiry." },
-    { title: "Slide to sign", body: "Nothing happens without your gesture: you slide to sign. In this demo signing simulates the trade at the quoted price; no real money moves." },
+    { title: "Reference quote and card", body: "The price comes from the simulated mode, with reference prices. The proposal appears as a card with amount, minimum to receive and expiry." },
+    { title: "Slide to sign", body: "Nothing happens without your gesture: you slide to sign. In this demo signing simulates the trade at the reference price; no real money moves." },
     { title: "Receipt and balance", body: "After signing you see the receipt and your paper balance updates. Every proposal stays in history, signed, rejected or expired." },
     { title: "Asset sheet and your agent", body: "Open any asset's sheet, or ask for it: “dame la ficha de NVDAx”. If you have your own agent, connect it from “Connect your agent”." },
   ],
