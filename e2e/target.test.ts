@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ALLOWED_HOSTS } from "./guard.ts";
-import { STAGING_ORIGIN, checkHealth, checkServed, classify, redact, resolveTargets, summarize } from "./target.ts";
+import { STAGING_ORIGIN, checkHealth, checkServed, classify, findSecrets, redact, resolveTargets, summarize } from "./target.ts";
 
 const STAGING = `https://${ALLOWED_HOSTS[0]}`;
 const PROD = "https://onda.wonderfulsky-b50ff12c.eastus.azurecontainerapps.io";
@@ -98,4 +98,14 @@ test("el resumen separa informativos de fallas", () => {
   assert.equal(summary.total, 3);
   assert.equal(summary.informational.length, 1);
   assert.deepEqual(summary.failures.map((f) => f.path), ["/api/v1/swap/confirm"]);
+});
+
+test("un cuerpo anidado con comillas escapadas también se redacta", () => {
+  const inner = JSON.stringify({ id: "u1", csrfToken: "2e252eb32b7237a7", email: "a@onda.test" });
+  const nested = JSON.stringify({ step: "handle", patch: `200 ${inner}` });
+  assert.equal(findSecrets(nested).length, 1);
+  const clean = redact(nested);
+  assert.equal(findSecrets(clean).length, 0);
+  assert.ok(!clean.includes("2e252eb32b7237a7"));
+  assert.equal(JSON.parse(clean).step, "handle");
 });

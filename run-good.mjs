@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { Keypair, VersionedTransaction } from "@solana/web3.js";
 import { createPrivateKey, sign as nodeSign } from "node:crypto";
 import { guardedClient } from "./e2e/guard.ts";
-import { resolveTargets, checkServed, checkHealth, summarize, redact, base58Encode } from "./e2e/target.ts";
+import { resolveTargets, checkServed, checkHealth, summarize, redact, findSecrets, base58Encode } from "./e2e/target.ts";
 
 // Un solo origen manda: ONDA_STAGING_URL apunta la API y la web al mismo host,
 // que es el que sirve el dist cuando staging corre con SERVE_WEB=true.
@@ -272,7 +272,10 @@ const table = [
   ...steps.map((s) => `| ${s.step} | ${(s.calls ?? []).join("<br>") || "—"} | ${s.ok ? "OK" : "bloqueado"} | ${s.error ?? ""} |`),
 ].join("\n");
 
-writeFileSync(`${OUT}/net-good.json`, JSON.stringify({ preflight, address, email, steps, summary, log, errs }, null, 1));
+const evidence = redact(JSON.stringify({ preflight, address, email, steps, summary, log, errs }, null, 1));
+const leaks = findSecrets(evidence);
+if (leaks.length) throw new Error(`[EVIDENCE] ${leaks.length} credenciales sin redactar: ${leaks[0]}`);
+writeFileSync(`${OUT}/net-good.json`, evidence);
 writeFileSync(`${OUT}/steps.md`, `${table}\n`);
 await browser.close();
 console.log(
