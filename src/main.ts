@@ -379,7 +379,7 @@ const socialPanel = mountSocialPanel($("appShell") as HTMLElement, {
     const reject = () => api("POST", `/api/v1/confirmations/${id}/reject`);
     if (action === "reject") { await reject(); return { status: "rejected" }; }
     const detail = await api("GET", `/api/v1/confirmations/${id}`);
-    if (detail.status !== undefined && detail.status !== "pending_confirmation") throw Object.assign(new Error("not pending"), { status: 409 });
+    if (detail.status !== "pending" && detail.status !== "pending_confirmation") throw Object.assign(new Error("not pending"), { status: 409 });
     if (detail.mode !== "paper") {
       throw Object.assign(new Error("not paper"), { code: "NOT_PAPER" });
     }

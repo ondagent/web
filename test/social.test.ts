@@ -408,3 +408,16 @@ test("una propuesta en estado pending también se puede confirmar", async () => 
   const f = await openCopy(base({ proposals: async () => [proposal({ state: "pending" })] }));
   assert.equal(confirmBtn(f).disabled, false);
 });
+
+test("una solicitud ya resuelta en otro lado desaparece de la bandeja", async () => {
+  const f = fixture(base({
+    requests: async () => [{ id: "fr_9", handle: "lu", displayName: "Lu" }],
+    decideRequest: async () => { throw Object.assign(new Error("x"), { status: 409, code: "ALREADY_DECIDED" }); },
+  }));
+  f.panel.show();
+  f.find("socialTabPeople").click();
+  await f.settle();
+  (f.find("socialRequests").querySelector("button[data-action=accept]") as HTMLButtonElement).click();
+  await f.settle();
+  assert.equal(f.find("socialRequests").querySelectorAll("li").length, 0);
+});

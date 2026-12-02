@@ -307,9 +307,14 @@ export function mountSocialPanel(root: HTMLElement, strings: SocialStrings, gate
       if (open) setMsg(action === "accept" ? strings.requestAccepted : "");
     } catch (e: any) {
       if (open) setMsg(errorText(e));
+      if (e?.status === 404 || e?.status === 409) requests = requests.filter((x) => x.id !== r.id);
     } finally {
       busy.delete(r.id);
-      if (open) renderRequests();
+      if (open) {
+        renderRequests();
+        const next = requestList.querySelector<HTMLElement>("button:not([disabled])") ?? closeBtn;
+        next.focus({ preventScroll: true });
+      }
     }
   }
 
