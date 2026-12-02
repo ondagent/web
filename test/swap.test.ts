@@ -12,9 +12,9 @@ const strings: SwapStrings = {
   loading: "Cargando…", loadError: "No pude leer tus datos.", expired: "Tu sesión venció.", empty: "Sin activos.", actionFailed: "No se pudo completar.",
   invalidAmount: "Monto inválido.", outOfRange: (a, b) => "Entre " + a + " y " + b + " USD.", paperBadge: "PAPER · sin dinero real",
   limitNotice: NOTICE, limitExceeded: (u, d) => "Supera tu límite: usaste " + u + " de " + d + " USD.",
-  errors: { PROVIDER_DOWN: "El proveedor de precios no está respondiendo.", MIN_OUT_NOT_MET: "quedó por debajo del mínimo", LIMIT_EXCEEDED: "supera tu límite", CONFIRMATION_SUPERSEDED: "Hay una propuesta más nueva.", NOT_PAPER: "No es paper.", PROPOSAL_MISMATCH: "La propuesta no coincide.", expired: "Venció.", superseded: "Reemplazada.", NO_PROPOSAL: "Sin propuesta.", TX_POLICY_VIOLATION: "Política rechazó." },
+  errors: { PROVIDER_DOWN: "El swap no está disponible en este servidor ahora: el proveedor de precios no responde.", MIN_OUT_NOT_MET: "quedó por debajo del mínimo", LIMIT_EXCEEDED: "supera tu límite", CONFIRMATION_SUPERSEDED: "Hay una propuesta más nueva.", NOT_PAPER: "No es paper.", PROPOSAL_MISMATCH: "La propuesta no coincide.", expired: "Venció.", superseded: "Reemplazada.", NO_PROPOSAL: "Sin propuesta.", TX_POLICY_VIOLATION: "Política rechazó." },
   sideLabel: (s) => s, pay: "Pagás", receive: "Recibís", guaranteedMin: "Mínimo garantizado", slippage: "Slippage", priceImpact: "Impacto",
-  highImpact: "Impacto alto.", cashAfter: "Saldo paper después", policyOk: "Política ok.", policyMissing: "No pudimos verificar los efectos.", providerDown: "El proveedor de precios no está respondiendo.", policyViolation: "Política rechazó.",
+  highImpact: "Impacto alto.", cashAfter: "Saldo paper después", policyOk: "Política ok.", policyMissing: "No pudimos verificar los efectos.", providerDown: "El swap no está disponible en este servidor ahora: el proveedor de precios no responde.", policyViolation: "Política rechazó.",
   expiresIn: (t) => "Vence en " + t, previewExpired: "Venció.", notPaper: "No es paper.", signing: "Confirmando…",
   executed: "Ejecutado.", processing: "Procesando.", failed: (r) => "No se ejecutó: " + r, usd: (v) => "US$ " + v.toFixed(2),
 };
@@ -398,4 +398,13 @@ test("si la ejecución falla por el proveedor de precios, el aviso lo dice", asy
   (find("swapConfirm") as HTMLButtonElement).click();
   await settle();
   assert.match(find("swapDoneText").textContent!, /proveedor de precios/);
+});
+
+test("si la cotización no está disponible el panel no ofrece operar", async () => {
+  const { find, panel, settle } = fixture(base({ load: async () => { throw Object.assign(new Error("x"), { code: "JUPITER_UNAVAILABLE", status: 502 }); } }));
+  panel.show();
+  await settle();
+  assert.equal(find("swapForm").hidden, true);
+  assert.match(find("swapMsg").textContent!, /no está disponible en este servidor/);
+  assert.equal(find("swapRetry").classList.contains("hidden"), false);
 });

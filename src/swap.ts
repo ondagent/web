@@ -226,7 +226,9 @@ export function mountSwapPanel(root: HTMLElement, strings: SwapStrings, gateway:
       if (!open || mine !== seq) return;
       const expired = e?.code === "UNAUTHORIZED";
       state.textContent = "";
-      msg.textContent = expired ? strings.expired : e?.code === "JUPITER_UNAVAILABLE" ? strings.providerDown : strings.loadError;
+      const down = e?.code === "JUPITER_UNAVAILABLE";
+      msg.textContent = expired ? strings.expired : down ? strings.providerDown : strings.loadError;
+      if (down) form.hidden = true;
       retry.classList.toggle("hidden", expired);
       (expired ? closeBtn : retry).focus({ preventScroll: true });
     } finally {
