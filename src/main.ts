@@ -9,6 +9,7 @@ import { mountPlanPage, mountPlanUnavailable, planCheckText, planErrorText, plan
 import { mountAccountPanel } from "./account-panel";
 import { mountWalletPanel as mountMiWallet } from "./mi-wallet";
 import { mountSendPanel } from "./enviar";
+import { mountSocialPanel } from "./social";
 import { SigningError, loadWeb3Codec, signAndSubmit } from "./signed-execution";
 const D = IS_EN ? DEN : DES;
 const API = import.meta.env.VITE_API_URL ?? "";
@@ -257,6 +258,132 @@ const sendPanel = mountSendPanel($("appShell") as HTMLElement, {
   },
   cancel: async (id) => { await api("POST", `/api/v1/confirmations/${id}/reject`); },
 });
+// Social (paper). El contrato no expone listas de amigos, solicitudes recibidas ni
+// la visibilidad actual: el panel sólo usa lo que existe y no inventa esos datos.
+const socialPanel = mountSocialPanel($("appShell") as HTMLElement, {
+  loading: S.loading,
+  loadError: S.walletLoadError,
+  expired: S.accountExpired,
+  actionFailed: S.walletActionFailed,
+  notFound: S.socialNotFound,
+  paperBadge: S.socialPaperBadge,
+  limitNotice: S.accountLimitNotice,
+  errors: {
+    PROFILE_NOT_FOUND: S.socialNotFound,
+    FOLLOW_REQUIRES_PUBLIC: S.socialErrFollowPublic,
+    COPY_CAP_EXCEEDED: S.socialErrCap,
+    COPY_NOT_ACTIVE: S.socialErrCopyNotActive,
+    RATE_LIMITED: S.socialErrRate,
+    LIMIT_EXCEEDED: S.socialErrLimit,
+    CONFIRMATION_SUPERSEDED: S.socialErrSuperseded,
+    QUOTE_EXPIRED: S.socialErrExpired,
+    confirmation_expired: S.socialErrExpired,
+  },
+  visibilitySaved: S.socialVisSaved,
+  relationship: S.socialRelationship,
+  counts: S.socialCounts,
+  profileLine: S.socialProfileLine,
+  portfolioHidden: S.socialPortfolioHidden,
+  portfolioTotal: S.socialPortfolioTotal,
+  portfolioPct: S.socialPortfolioPct,
+  noPositions: S.socialNoPositions,
+  friendSent: S.socialFriendSent,
+  followed: S.socialFollowed,
+  unfollowed: S.socialUnfollowed,
+  copyStarted: S.socialCopyStarted,
+  copyStopped: S.socialCopyStopped,
+  invalidHandle: S.socialInvalidHandle,
+  invalidCap: S.socialInvalidCap,
+  proposalLine: S.socialProposalLine,
+  proposalExpires: S.socialProposalExpires,
+  proposalExpired: S.socialProposalExpired,
+  proposalsEmpty: S.socialProposalsEmpty,
+  proposalDone: S.socialProposalDone,
+  proposalRejected: S.socialProposalRejected,
+  proposalNotPaper: S.socialProposalNotPaper,
+  proposalFailed: S.socialProposalFailed,
+  confirm: S.socialConfirm,
+  reject: S.socialReject,
+}, {
+  setVisibility: async (input) => {
+    const r = await api("PATCH", "/api/v1/me/visibility", input);
+    return { portfolio: r.portfolio, hideAmounts: !!r.hideAmounts };
+  },
+  lookup: async (handle) => {
+    const r = await api("GET", `/api/v1/users/${encodeURIComponent(handle)}`);
+    return {
+      handle: String(r.handle ?? handle),
+      displayName: String(r.displayName ?? r.handle ?? handle),
+      visibility: String(r.visibility ?? "private"),
+      relationship: String(r.relationship ?? "none"),
+      hideAmounts: !!r.hideAmounts,
+      friendsCount: Number(r.friendsCount ?? 0),
+      followersCount: Number(r.followersCount ?? 0),
+    };
+  },
+  portfolio: async (handle) => {
+    const r = await api("GET", `/api/v1/users/${encodeURIComponent(handle)}/portfolio`);
+    const hide = !!r.hideAmounts;
+    const summary = r.summary ?? {};
+    return {
+      visibility: String(r.visibility ?? ""),
+      hideAmounts: hide,
+      totalUsd: hide || typeof summary.totalUsd !== "number" ? null : summary.totalUsd,
+      totalPct: typeof summary.totalPct === "number" ? summary.totalPct : null,
+      positions: (summary.positions ?? []).map((p: any) => ({
+        symbol: String(p.symbol),
+        weightPct: Number(p.weightPct),
+        valueUsd: !hide && typeof p.valueUsd === "number" ? p.valueUsd : undefined,
+      })),
+    };
+  },
+  friendRequest: async (handle) => { await api("POST", "/api/v1/friends/requests", { handle }); },
+  follow: async (handle, on) => { await api(on ? "POST" : "DELETE", `/api/v1/follows/${encodeURIComponent(handle)}`); },
+  copy: async (handle, capUsd) => {
+    if (capUsd === null) await api("DELETE", `/api/v1/copy/${encodeURIComponent(handle)}`);
+    else await api("POST", "/api/v1/copy", { leaderHandle: handle, capUsd });
+  },
+  proposals: async () => {
+    const r = await api("GET", "/api/v1/copy/proposals");
+    return (r.items ?? []).map((p: any) => ({
+      id: String(p.id),
+      confirmationId: String(p.confirmationId ?? p.followerConfirmationId ?? p.id),
+      leaderHandle: String(p.leaderHandle),
+      symbol: String(p.symbol),
+      side: String(p.side),
+      amountUsd: Number(p.amountUsd),
+      expiresAt: String(p.expiresAt),
+      state: String(p.state),
+    }));
+  },
+  decide: async (proposal, action) => {
+    const id = proposal.confirmationId;
+    const reject = () => api("POST", `/api/v1/confirmations/${id}/reject`);
+    if (action === "reject") { await reject(); return { status: "rejected" }; }
+    const detail = await api("GET", `/api/v1/confirmations/${id}`);
+    if (detail.mode !== "paper") {
+      await reject().catch(() => {});
+      throw Object.assign(new Error("not paper"), { code: "NOT_PAPER" });
+    }
+    await api("POST", `/api/v1/confirmations/${id}/present`);
+    const r = await api("POST", `/api/v1/confirmations/${id}/confirm`);
+    if (r.status === "awaiting_signature") {
+      await reject().catch(() => {});
+      throw Object.assign(new Error("not paper"), { code: "NOT_PAPER" });
+    }
+    let last = r;
+    try {
+      for (let i = 0; i < 8 && (last.status === "confirmed" || last.status === "executing"); i++) {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        last = await api("GET", `/api/v1/confirmations/${id}`);
+      }
+    } catch {
+      return { status: "executing" };
+    }
+    return { status: last.status };
+  },
+});
+
 const NAMES: Record<string, string> = { SPYx: "S&P 500", AAPLx: "Apple", NVDAx: "Nvidia" };
 const UNDERLYING: Record<string, string> = { SPYx: "SPY", AAPLx: "AAPL", NVDAx: "NVDA" };
 const MARK: Record<string, [string, string]> = { SPYx: ["S", "spy"], AAPLx: ["A", "aapl"], NVDAx: ["N", "nvda"], USDC: ["$", "usdc"] };
@@ -1077,6 +1204,7 @@ function showApp(email: string, demo: { expiresAt: string } | null = null, planV
   account.showTrigger();
   miWallet.showTrigger();
   sendPanel.showTrigger();
+  socialPanel.showTrigger();
   $("authPanel").classList.add("hidden");
   connectedWallet.show();
   privyWallet.show();
