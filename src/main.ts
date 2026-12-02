@@ -58,6 +58,7 @@ const account = mountAccountPanel($("appShell") as HTMLElement, {
   resent: S.accountResent,
   sessionCurrent: S.accountSessionCurrent,
   sessionRevoke: S.accountSessionRevoke,
+  needHandleAccount: S.needHandleAccount,
   sessionRevoked: S.accountSessionRevoked,
   noSessions: S.accountNoSessions,
   limitsUsed: S.accountLimitsUsed,
@@ -112,6 +113,7 @@ const miWallet = mountMiWallet($("appShell") as HTMLElement, {
   noGas: S.walletNoGas,
   actionFailed: S.walletActionFailed,
   networkLabel: S.walletNetwork,
+  needDevnetWallet: S.needDevnetWallet,
 }, {
   load: async () => {
     // Un 404 es "ruta todavía no implementada" y degrada; cualquier otro error
@@ -185,6 +187,7 @@ const sendPanel = mountSendPanel($("appShell") as HTMLElement, {
   invalidAddress: S.sendInvalidAddress,
   invalidAmount: S.sendInvalidAmount,
   limitNotice: S.accountLimitNotice,
+  needDevnetWallet: S.needDevnetWallet,
   limitExceeded: S.sendLimitExceeded,
   errors: {
     MINT_NOT_ALLOWED: S.sendErrMint,
@@ -402,6 +405,7 @@ const socialPanel = mountSocialPanel($("appShell") as HTMLElement, {
   unavailable: S.socialUnavailable,
   paperBadge: S.socialPaperBadge,
   limitNotice: S.accountLimitNotice,
+  needHandleAccount: S.needHandleAccount,
   errors: {
     PROFILE_NOT_FOUND: S.socialNotFound,
     FOLLOW_REQUIRES_PUBLIC: S.socialErrFollowPublic,
@@ -444,6 +448,10 @@ const socialPanel = mountSocialPanel($("appShell") as HTMLElement, {
   confirm: S.socialConfirm,
   reject: S.socialReject,
 }, {
+  account: async () => {
+    const j = await api("GET", "/api/v1/me");
+    return { handle: j.handle ?? null, demo: !!j.demo };
+  },
   setVisibility: async (input) => {
     const r = await api("PATCH", "/api/v1/me/visibility", input);
     return { portfolio: r.portfolio, hideAmounts: r.hideAmounts !== false };
@@ -1405,7 +1413,16 @@ on("demoStart", "click", busy($("demoStart") as HTMLButtonElement, D.demoCtaBusy
   try {
     const j = await api("POST", "/api/v1/demo/session");
     csrf = j.csrfToken; setMsg(msg, "", true); showApp(j.email, j.demo, j.paperPlanVersion);
-  } catch (e: any) { setMsg(msg, e.message); }
+  } catch (e: any) {
+    if (e?.code === "RATE_LIMITED") {
+      const waitMinutes = Math.ceil(Number(e.details?.retryAfterSeconds) / 60);
+      const wait = Number.isFinite(waitMinutes) && waitMinutes > 0 ? ` ${D.demoRetryIn(waitMinutes)}` : "";
+      setMsg(msg, `${D.demoRate}${wait}`);
+      $("demoStart").textContent = D.demoCta;
+      return;
+    }
+    setMsg(msg, e.message);
+  }
 }));
 on("logout", "click", async () => {
   socialPanel.close();

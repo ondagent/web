@@ -42,6 +42,7 @@ export type AccountStrings = {
   limitNotice: string;
   deleteWord: string;
   actionFailed: string;
+  needHandleAccount: string;
 };
 
 export function mountAccountPanel(
@@ -61,6 +62,7 @@ export function mountAccountPanel(
   const verified = find("accountVerified");
   const verifiedRow = find("accountVerifiedRow");
   const handleRow = find("accountHandleRow");
+  const demoNote = find("accountDemoNote");
   const handle = find<HTMLInputElement>("accountHandle");
   const handleSave = find<HTMLButtonElement>("accountHandleSave");
   const resend = find<HTMLButtonElement>("accountResend");
@@ -102,6 +104,7 @@ export function mountAccountPanel(
     hide(limitsSec, true);
     hide(dataSec, true);
     hide(handleRow, true);
+    demoNote.hidden = true;
     hide(exportBtn, !gateway.exportData);
     hide(deleteForm, !gateway.deleteAccount);
     hide(verifiedRow, true);
@@ -195,7 +198,13 @@ export function mountAccountPanel(
       body.hidden = false;
       state.textContent = "";
       closeBtn.focus({ preventScroll: true });
-      if (data.accountV2 !== true || data.demo) return;
+      if (data.accountV2 !== true || data.demo) {
+        if (data.demo) {
+          demoNote.textContent = strings.needHandleAccount;
+          demoNote.hidden = false;
+        }
+        return;
+      }
       verifiedRow.hidden = typeof data.emailVerified !== "boolean";
       verified.textContent = data.emailVerified === false ? strings.unverified : strings.verified;
       verified.classList.toggle("warn", data.emailVerified === false);

@@ -21,6 +21,7 @@ const strings = {
   limitNotice: "límite provisional de USD 15, revisar antes de abrir al público",
   deleteWord: "BORRAR",
   actionFailed: "No se pudo completar.",
+  needHandleAccount: "Esta función necesita una cuenta con handle.",
 } as AccountStrings;
 
 function fixture(load: () => Promise<AccountData>) {
@@ -137,4 +138,22 @@ test("abrir el diálogo deja la página inerte y lo anuncia en el botón", async
   key(find("accountClose"), "Escape");
   assert.equal(find("accountBtn").getAttribute("aria-expanded"), "false");
   assert.equal(main?.hasAttribute("inert"), false);
+});
+
+test("en una cuenta demo el panel dice por qué no hay handle en vez de esconderlo sin más", async () => {
+  const { find, panel } = fixture(async () => ({ email: "demo@onda.test", demo: true, expiresAt: new Date(Date.now() + 3600_000).toISOString() }));
+  panel.showTrigger();
+  find("accountBtn").click();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(find("accountDemoNote").hidden, false);
+  assert.equal(find("accountDemoNote").textContent, strings.needHandleAccount);
+  assert.equal(find("accountHandleRow").hidden, true);
+});
+
+test("en una cuenta con handle el aviso de demo no aparece", async () => {
+  const { find, panel } = fixture(async () => ({ email: "ana@onda.test", demo: false, accountV2: true, handle: "ana", expiresAt: null }));
+  panel.showTrigger();
+  find("accountBtn").click();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(find("accountDemoNote").hidden, true);
 });

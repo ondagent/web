@@ -33,6 +33,7 @@ export type WalletStrings = {
   balancesSimulated: string;
   noGas: string;
   actionFailed: string;
+  needDevnetWallet: string;
   networkLabel: (network: string) => string;
 };
 
@@ -206,6 +207,7 @@ export function mountWalletPanel(root: HTMLElement, strings: WalletStrings, gate
       empty.hidden = false;
       bound.hidden = true;
       setReceiveEnabled(false);
+      setMsg(strings.needDevnetWallet);
       select(0);
       return;
     }
